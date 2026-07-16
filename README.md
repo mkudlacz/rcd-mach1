@@ -222,6 +222,16 @@ Any time while streaming
 
 The treetop uses the same three names as the app's own tabs — Presets, Browse, Starred — deliberately, not a device-specific renaming. No separate gesture needed to reach the full database; it's just the Browse branch.
 
+### Boot-to-Play — Three Alternatives Under Consideration
+
+Stress-tested against a real use case ("on the deck, want a favorite show or station, no futzing, like tuning a radio or pressing play on a cassette"): the discrete select-mode → confirm-click → 3–5s transition flow above is too many steps for the common case, and the System Selector makes it worse by adding app-choice as a mandatory step before even reaching a favorite. **The fix isn't cutting an app from scope — it's flattening the path to a favorite regardless of which app it's from.** None of the following are decided; not mutually exclusive.
+
+- **Dwell-to-play.** Turn through favorites; pause on one for ~1–1.5s and it starts, no click needed — literally how turning an analog dial works. Removes the confirm-click and most of the transition delay. Risk: brushing past an item while scrolling further could trigger an accidental start if dwell time is too short.
+- **Resume-on-boot.** The device remembers exactly what was last playing and picks back up on power-on — no navigation needed at all for "the same as last time," the dial position being its own memory, like a real radio. Probably worth doing regardless of what else gets chosen, since it covers the single most common case.
+- **Continuous scroll-while-playing.** Collapse Select Mode and Now Playing into one mode — turning the dial while something's already playing immediately jumps to the next favorite and starts it, no separate "enter browse mode" step exists. The biggest departure from what's written above; closest to literal channel-surfing.
+
+A single flat list mixing favorited content from both apps (no app-selection step required to reach it) is still the base architecture any of these would sit on top of.
+
 **Open problem:** stations with no real terrestrial frequency (`freq: 'Web'` in the app's DB) — this doesn't block them from the treetop model the way an earlier frequency-dial-sweep idea would have; a plain list has no trouble including them. Frequency-dial "tuning feel" for browsing was considered and dropped in favor of this simpler list model.
 
 **Also open:** there's no dedicated "add to favorites" gesture in this model. Likely handled entirely through the browser front-end rather than the device — not yet confirmed.
@@ -295,9 +305,11 @@ Encoder CLK/DT/SW → jumper wires → board pins 33/36/37 (volume)
 | AirPods | Bluetooth A2DP | Wireless earphones |
 | BT speaker | Bluetooth A2DP | Marshall Willen, Tribit, etc. |
 
-### Enclosure — Solid Wood, Hand-Carved
+### Enclosure — Solid Wood, Layered Construction
 
-Not a purchased extrusion box — a solid walnut block, hollowed by hand (Dremel + straight bit) from the front face. The front becomes the serviceable panel: an acrylic sheet, screwed on (not glued, for SD card / battery access), with a **silver decal applied to the inside of the acrylic** — protected from wear, reads as a brushed-metal faceplate. This physically reproduces the app's own design language: wood cabinet wrapping the outside, inset silver faceplate behind glass.
+Not a purchased extrusion box, and not a solid block hollowed freehand — that's a real skill (closer to router-table or CNC work) and not the right first fabrication project for someone inexperienced with these tools. Instead: **build the cavity from several thinner layers of walnut**, each with a shape cut from its middle, stacked and glued to the target depth, capped front and back. A Sonicrafter-style oscillating multi-tool's plunge-cut blade is well suited to cutting each layer's internal opening — a controllable, straight-line task, not freehand sculpting. A Dremel becomes a detail tool at that point (edge cleanup, the screen window, speaker grille holes), not the primary material-removal tool. A grinder handles rougher shaping/sanding of the outer profile. **Practice the layer-cutting technique on scrap pine or plywood before cutting the actual walnut** — mistakes on a test layer are cheap, mistakes on the final material aren't, especially with both money and time scarce right now.
+
+The front is still the serviceable panel: an acrylic sheet, screwed on (not glued, for SD card / battery access), with a **silver decal applied to the inside of the acrylic** — protected from wear, reads as a brushed-metal faceplate. This physically reproduces the app's own design language: wood cabinet wrapping the outside, inset silver faceplate behind glass.
 
 **The decal has a precise window cut into it, sized to the screen's active area** — the LCD displays through clear acrylic there, while the decal covers the rest of that panel as a brushed-metal surround, like a real instrument bezel around a display window. Registration between the cutout and the screen needs to be tight when it's actually cut.
 
@@ -411,6 +423,32 @@ Beyond that, the category worth watching for is anything **free, web-based, and 
 - Anything with a stable, fetchable index and no login — the same constraint that makes Left of the Dial and Internet Archive both work here
 
 Nothing in this list is vetted the way Left of the Dial and No Tape Left Behind are — flagging as a direction, not a commitment.
+
+---
+
+## Software Updates — Keeping Deployed Units Current
+
+A requirement, not just an idea: once a unit ships — especially the Mach 1 gift build, which will live in someone else's home with no physical access afterward — it needs a way to receive new features and fixes without Matt visiting it in person.
+
+**Content/data updates are already solved.** Station lists, favorites, the Internet Archive index — the device already fetches these over WiFi from live sources. New stations or archive content reach a deployed unit automatically, no code change required on-device.
+
+**Code/feature updates are not yet solved.** The actual Python application — interaction model, encoder handling, screen rendering, whichever boot-flow option gets chosen — lives on the device's SD card. A new capability (dwell-to-play, say) is new code, and fetching JSON over WiFi doesn't deliver that. This needs a real, separate mechanism.
+
+**Proposed shape, same underlying idea as the data updates, applied to the app itself:**
+- Device periodically checks a version marker on a server Matt controls (a plain version file is enough)
+- If out of date, pulls new application code (`git pull` from a repo, or a release archive) and restarts the service running it
+- Checked and applied when idle — silent, background, doesn't interrupt active listening, consistent with the "no futzing" philosophy already governing the interaction model
+
+**Two refinements to build in from the start, not bolt on later:**
+- **Staged/gated release** — Matt tests a new version on his own prototype first, only flips a "this version is stable" marker once confident. Not every commit going live immediately on a friend's unit mid-listening-session.
+- **Fail-safe rollback** — if a new version crashes or fails to start, automatically revert to the last known-good version. No SSH-in fallback exists for a non-technical friend three states away; an update that breaks something has to fail safe on its own.
+
+### Open Questions
+
+- [ ] Where does the version marker / release server live — same Cloudflare Pages deployment as the app, or something separate?
+- [ ] What exactly triggers an update check — boot, a periodic timer, both?
+- [ ] How is "idle" detected for silent background updates — no encoder input for N minutes, nothing playing, or both?
+- [ ] Rollback mechanism specifics — keep the last-known-good version on disk and revert on crash-loop detection? Not designed yet, just required in principle.
 
 ---
 
