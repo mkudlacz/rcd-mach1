@@ -1,0 +1,438 @@
+<title>RCD Hardware — Component Templates &amp; Hunting Checklist</title>
+<style>
+  :root {
+    --paper: #eae4d3;
+    --paper-raised: #f6f2e6;
+    --ink: #2a2820;
+    --ink-dim: #6b6753;
+    --line: rgba(42,40,32,0.22);
+    --line-strong: rgba(42,40,32,0.42);
+    --accent: #b5602a;
+    --accent-ink: #ffffff;
+    --verified: #5c7a52;
+    --verified-bg: rgba(92,122,82,0.14);
+    --estimated: #96731f;
+    --estimated-bg: rgba(150,115,31,0.16);
+    --shadow: rgba(42,40,32,0.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #1e1c17;
+      --paper-raised: #29261f;
+      --ink: #ede7d6;
+      --ink-dim: #a39c86;
+      --line: rgba(237,231,214,0.18);
+      --line-strong: rgba(237,231,214,0.34);
+      --accent: #e08a4f;
+      --accent-ink: #201305;
+      --verified: #8fb283;
+      --verified-bg: rgba(143,178,131,0.14);
+      --estimated: #d2a94f;
+      --estimated-bg: rgba(210,169,79,0.16);
+      --shadow: rgba(0,0,0,0.4);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #1e1c17; --paper-raised: #29261f; --ink: #ede7d6; --ink-dim: #a39c86;
+    --line: rgba(237,231,214,0.18); --line-strong: rgba(237,231,214,0.34);
+    --accent: #e08a4f; --accent-ink: #201305;
+    --verified: #8fb283; --verified-bg: rgba(143,178,131,0.14);
+    --estimated: #d2a94f; --estimated-bg: rgba(210,169,79,0.16);
+    --shadow: rgba(0,0,0,0.4);
+  }
+  :root[data-theme="light"] {
+    --paper: #eae4d3; --paper-raised: #f6f2e6; --ink: #2a2820; --ink-dim: #6b6753;
+    --line: rgba(42,40,32,0.22); --line-strong: rgba(42,40,32,0.42);
+    --accent: #b5602a; --accent-ink: #ffffff;
+    --verified: #5c7a52; --verified-bg: rgba(92,122,82,0.14);
+    --estimated: #96731f; --estimated-bg: rgba(150,115,31,0.16);
+    --shadow: rgba(42,40,32,0.18);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  body { margin: 0; padding-bottom: 6rem; }
+
+  .mono {
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sheet { max-width: 880px; margin: 0 auto; padding: 2.5rem 1.5rem 0; }
+
+  header.masthead {
+    border-bottom: 1.5px solid var(--line-strong);
+    padding-bottom: 1.25rem;
+    margin-bottom: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .eyebrow {
+    font-family: ui-monospace, "SF Mono", monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  h1 {
+    font-size: 26px;
+    line-height: 1.15;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .dek { color: var(--ink-dim); font-size: 14.5px; max-width: 62ch; }
+
+  h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+    color: var(--ink-dim);
+    margin: 0 0 0.9rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--line);
+  }
+  section { margin-bottom: 2.75rem; }
+  p { max-width: 66ch; }
+
+  /* --- print scale verifier --- */
+  .verify {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .verify p { margin: 0; font-size: 13.5px; color: var(--ink-dim); max-width: 60ch; }
+  .verify strong { color: var(--ink); }
+  .ruler {
+    width: 100mm;
+    height: 34px;
+    position: relative;
+    border-left: 1.5px solid var(--ink);
+    border-right: 1.5px solid var(--ink);
+  }
+  .ruler::before {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 4px;
+    height: 1.5px;
+    background: var(--ink);
+  }
+  .tick { position: absolute; top: 4px; width: 1px; background: var(--ink); }
+  .tick.cm { height: 12px; }
+  .tick.mm { height: 6px; background: var(--line-strong); }
+  .ruler-label {
+    position: absolute; top: 18px; font-size: 9px; transform: translateX(-50%);
+    font-family: ui-monospace, monospace; color: var(--ink-dim);
+  }
+  .ruler-caption { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+
+  /* --- component drawings --- */
+  .drawing-rail {
+    overflow-x: auto;
+    padding: 0.5rem 0 1.25rem;
+  }
+  .drawing-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 2.25rem;
+    padding-bottom: 0.25rem;
+    width: max-content;
+  }
+  .part {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .part-box {
+    background:
+      repeating-linear-gradient(0deg, transparent, transparent 4mm, var(--line) 4mm, var(--line) calc(4mm + 0.4px)),
+      repeating-linear-gradient(90deg, transparent, transparent 4mm, var(--line) 4mm, var(--line) calc(4mm + 0.4px)),
+      var(--paper-raised);
+    border: 1.25px solid var(--ink);
+    border-radius: 2px;
+    position: relative;
+    box-shadow: 1px 1px 0 var(--shadow);
+  }
+  .part-box.circle { border-radius: 50%; }
+  .dim {
+    font-family: ui-monospace, monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--paper);
+    padding: 0 3px;
+  }
+  .dim-w { text-align: center; margin-top: 0.15rem; }
+  .part-name { font-size: 12.5px; font-weight: 600; text-align: center; max-width: 20ch; }
+  .part-sub { font-size: 10.5px; color: var(--ink-dim); text-align: center; }
+  .tag {
+    font-family: ui-monospace, monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 20px;
+  }
+  .tag.verified { color: var(--verified); background: var(--verified-bg); }
+  .tag.estimated { color: var(--estimated); background: var(--estimated-bg); }
+
+  .depth-key {
+    display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+    margin-top: 0.5rem; font-size: 12.5px; color: var(--ink-dim);
+  }
+  .depth-bar-wrap { display: flex; align-items: center; gap: 0.6rem; }
+  .depth-bar {
+    height: 10px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .legend { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 0.75rem; font-size: 12px; color: var(--ink-dim); }
+  .legend span.tag { margin-right: 0.4em; }
+
+  /* --- checklist --- */
+  .check-group { margin-bottom: 1.5rem; }
+  .check-group h3 {
+    font-size: 13px; font-weight: 700; margin: 0 0 0.6rem;
+    color: var(--ink);
+  }
+  ul.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+  ul.checklist li {
+    display: flex; gap: 0.65rem; align-items: flex-start;
+    font-size: 14px; max-width: 68ch;
+  }
+  ul.checklist input[type="checkbox"] {
+    margin-top: 0.28rem; width: 15px; height: 15px; accent-color: var(--accent); flex-shrink: 0;
+  }
+  ul.checklist .fine { color: var(--ink-dim); font-size: 12.5px; display: block; margin-top: 0.15rem; }
+
+  /* --- categories --- */
+  .cat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+  }
+  .cat {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0.9rem 1rem;
+  }
+  .cat h3 { font-size: 13.5px; margin: 0 0 0.3rem; font-weight: 700; }
+  .cat p { margin: 0; font-size: 12.5px; color: var(--ink-dim); }
+
+  .print-btn {
+    font-family: ui-monospace, monospace;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    background: var(--accent); color: var(--accent-ink);
+    border: none; border-radius: 2px; padding: 0.55rem 0.9rem; cursor: pointer;
+    align-self: flex-start;
+  }
+  .print-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  footer.note {
+    max-width: 880px; margin: 0 auto; padding: 0 1.5rem;
+    font-size: 12px; color: var(--ink-dim); border-top: 1px solid var(--line); padding-top: 1rem;
+  }
+
+  @media print {
+    .no-print { display: none !important; }
+    body { padding-bottom: 0; }
+    :root { --paper: #ffffff; --paper-raised: #ffffff; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .drawing-rail { overflow: visible; }
+  }
+</style>
+
+<div class="sheet">
+
+  <header class="masthead">
+    <span class="eyebrow">RCD Hardware — Mach 1</span>
+    <h1>Component templates &amp; enclosure-hunting checklist</h1>
+    <p class="dek">Actual-size reference for evaluating thrifted radios, clocks, and cabinets as retrofit enclosures. Print this page, verify the ruler below, cut out the shapes you need, and take them with you.</p>
+  </header>
+
+  <section>
+    <h2>Verify before you cut anything</h2>
+    <div class="verify">
+      <p><strong>Print at 100% / Actual Size.</strong> Disable "Fit to page" or "Scale to fit" in your print dialog — either can silently shrink the page a few percent, which is enough to throw off a shaft-hole fit.</p>
+      <div class="ruler">
+        <div class="tick cm" style="left:0"></div>
+        <div class="ruler-label" style="left:0">0</div>
+        <div class="tick mm" style="left:10mm"></div>
+        <div class="tick mm" style="left:20mm"></div>
+        <div class="tick mm" style="left:30mm"></div>
+        <div class="tick mm" style="left:40mm"></div>
+        <div class="tick cm" style="left:50mm"></div>
+        <div class="ruler-label" style="left:50mm">50</div>
+        <div class="tick mm" style="left:60mm"></div>
+        <div class="tick mm" style="left:70mm"></div>
+        <div class="tick mm" style="left:80mm"></div>
+        <div class="tick mm" style="left:90mm"></div>
+        <div class="tick cm" style="left:100mm"></div>
+        <div class="ruler-label" style="left:100mm">100mm</div>
+      </div>
+      <p class="ruler-caption">Measure this with a real ruler after printing. If it's not exactly 100mm (3.94in) tip to tip, the templates below are off by the same factor — reprint before trusting them.</p>
+      <button class="print-btn no-print" onclick="window.print()">Print this page</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Component footprints — top view, actual size</h2>
+    <div class="drawing-rail">
+      <div class="drawing-row">
+
+        <div class="part">
+          <span class="tag verified">verified</span>
+          <div class="part-box" style="width:65mm; height:30mm;"></div>
+          <div class="dim-w"><span class="dim">65 × 30mm</span></div>
+          <div class="part-name">Pi Zero 2W + WhisPlay</div>
+          <div class="part-sub">stacked, same footprint</div>
+        </div>
+
+        <div class="part">
+          <span class="tag estimated">estimated</span>
+          <div class="part-box" style="width:65mm; height:30mm;"></div>
+          <div class="dim-w"><span class="dim">≈65 × 30mm</span></div>
+          <div class="part-name">PiSugar 3 Plus</div>
+          <div class="part-sub">back-mounted, typical PiSugar sizing</div>
+        </div>
+
+        <div class="part">
+          <span class="tag verified">verified</span>
+          <div class="part-box" style="width:52.8mm; height:52.8mm;"></div>
+          <div class="dim-w"><span class="dim">52.8 × 52.8mm</span></div>
+          <div class="part-name">2&Prime; sq. speaker</div>
+          <div class="part-sub">from the listing, 8Ω 3W</div>
+        </div>
+
+        <div class="part">
+          <span class="tag estimated">estimated</span>
+          <div class="part-box" style="width:20mm; height:17mm;"></div>
+          <div class="dim-w"><span class="dim">20 × 17mm</span></div>
+          <div class="part-name">KY-040 encoder body</div>
+          <div class="part-sub">excludes shaft &amp; knob</div>
+        </div>
+
+        <div class="part">
+          <span class="tag" style="background:transparent; color:var(--ink-dim); border:1px dashed var(--line-strong);">spec range</span>
+          <div class="part-box circle" style="width:35mm; height:35mm;"></div>
+          <div class="dim-w"><span class="dim">30–35mm ⌀</span></div>
+          <div class="part-name">Knob</div>
+          <div class="part-sub">6mm D-shaft, both encoders</div>
+        </div>
+
+      </div>
+    </div>
+    <div class="legend">
+      <span><span class="tag verified">verified</span> from a spec sheet or product page</span>
+      <span><span class="tag estimated">estimated</span> from typical parts, not independently confirmed</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Depth budget — side profile</h2>
+    <p style="font-size:13.5px; color:var(--ink-dim); margin-top:-0.4rem;">These don't have to stack in one column inside a found case — lay them side by side if that fits the cavity better. This is the depth each part actually needs, wherever it sits.</p>
+    <div class="depth-key">
+      <div class="depth-bar-wrap">
+        <div class="depth-bar" style="width:38mm;"></div>
+        <span class="mono">38mm — full electronics stack (Pi + header + WhisPlay + PiSugar)</span>
+      </div>
+    </div>
+    <div class="depth-key">
+      <div class="depth-bar-wrap">
+        <div class="depth-bar" style="width:24.9mm;"></div>
+        <span class="mono">24.9mm — speaker</span>
+      </div>
+    </div>
+    <div class="depth-key">
+      <div class="depth-bar-wrap">
+        <div class="depth-bar" style="width:10mm;"></div>
+        <span class="mono">10mm — encoder body (behind the panel)</span>
+      </div>
+    </div>
+    <span class="tag estimated" style="margin-top:0.75rem; display:inline-block;">estimated</span>
+    <span style="font-size:12px; color:var(--ink-dim);"> — none of these depths are measured off real hardware yet.</span>
+  </section>
+
+  <section>
+    <h2>What to check on a candidate, in order</h2>
+
+    <div class="check-group">
+      <h3>Fit</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"><span>Interior, once gutted, clears the 65×30mm stack, the 52.8mm-square speaker, and roughly 38mm of usable depth somewhere inside — not necessarily in one flat layout.<span class="fine">Parts can sit side by side instead of stacked if that suits the cavity better.</span></span></li>
+        <li><input type="checkbox"><span>At least one interior dimension is comfortably over 53mm, so the speaker has real room rather than being wedged in.</span></li>
+      </ul>
+    </div>
+
+    <div class="check-group">
+      <h3>Controls</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"><span>Has two existing knob shaft holes — tuning + volume is the classic pairing.<span class="fine">Note the spacing and hole diameter. A 6mm D-shaft wants a hole close to 6–7mm; oversized holes take a bushing, undersized ones get drilled out.</span></span></li>
+        <li><input type="checkbox"><span>If only one knob exists, decide now whether the second encoder gets a new hole or moves somewhere else on the case.</span></li>
+      </ul>
+    </div>
+
+    <div class="check-group">
+      <h3>Display</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"><span>Existing dial glass or plastic window, if present, measured against roughly 28×33mm.<span class="fine">Bigger just needs a mask or bezel behind it; smaller means enlarging the opening.</span></span></li>
+      </ul>
+    </div>
+
+    <div class="check-group">
+      <h3>Speaker</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"><span>Grille opening is real and open, not just decorative fabric over a solid back.<span class="fine">Plan to pull the original driver either way — don't count on reusing its wiring, impedance, or mount.</span></span></li>
+      </ul>
+    </div>
+
+    <div class="check-group">
+      <h3>Access</h3>
+      <ul class="checklist">
+        <li><input type="checkbox"><span>Case opens with screws, not glue or rivets — needed for the retrofit itself and for SD card / battery access afterward.</span></li>
+        <li><input type="checkbox"><span>Somewhere on the case, even the back, has room for one new hole.<span class="fine">Every candidate needs at least one new cutout for USB-C charging — nothing vintage has that already.</span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Categories worth a second look</h2>
+    <div class="cat-grid">
+      <div class="cat">
+        <h3>Tube or early-transistor table radios</h3>
+        <p>Biggest reliable interior volume. Most likely to already have a twin-knob layout and a real dial window.</p>
+      </div>
+      <div class="cat">
+        <h3>Pocket transistor radios</h3>
+        <p>Great twin-knob odds, but interior volume is the real risk — measure before you buy, not after.</p>
+      </div>
+      <div class="cat">
+        <h3>Clock radios</h3>
+        <p>Moderate size, easy interior access. Original display window rarely matches ours, so expect to enlarge it.</p>
+      </div>
+      <div class="cat">
+        <h3>Intercom / PA panels, CB base units</h3>
+        <p>Plainer fronts, but large interiors and more freedom on where controls go if a twin-knob layout isn't already there.</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer class="note">Companion to the main build doc in this project. Dimensions marked <span class="tag verified" style="vertical-align:1px;">verified</span> come from a spec sheet or product listing; <span class="tag estimated" style="vertical-align:1px;">estimated</span> ones don't yet — confirm against real hardware once it arrives.</footer>
