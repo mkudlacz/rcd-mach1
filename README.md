@@ -1,6 +1,6 @@
 # RCD Hardware — Mach 1
 
-A standalone streaming radio device — the physical hardware companion to [Left of the Dial](https://tuner.redcontroldeck.com) (`github.com/mkudlacz/left-of-the-dial`), but not dependent on it. The device pulls the live station database over WiFi and runs fully on its own — a phone or browser is optional utility access, never required for normal use.
+A standalone audio device — not a single-app companion to [Left of the Dial](https://tuner.redcontroldeck.com), but a small platform that can launch multiple long-play, low-interaction audio apps, of which Left of the Dial is the first. The device pulls its content over WiFi and runs fully on its own — a phone or browser is optional utility access, never required for normal use.
 
 Moved into its own project on 2026-07-15 — previously developed inside the Left of the Dial repo's `hardware/` folder. All design history, options considered, and open questions below are preserved from that work.
 
@@ -226,7 +226,7 @@ The treetop uses the same three names as the app's own tabs — Presets, Browse,
 
 **Also open:** there's no dedicated "add to favorites" gesture in this model. Likely handled entirely through the browser front-end rather than the device — not yet confirmed.
 
-**Also open:** what happens *inside* BT SELECTOR / AUDIO SETTINGS once you've clicked into it — which encoder scrolls paired devices, how you connect, how you back out — isn't defined yet.
+**Also open:** what happens *inside* BT SELECTOR / AUDIO SETTINGS once you've clicked into it — which encoder scrolls paired devices, how you connect, how you back out — isn't defined yet. This destination is now understood to be one branch of a broader system selector — see **Platform — App Selector & Future Apps** below.
 
 **Also open:** the two knobs may not both fit the short edge at their originally-planned 30–35mm size — that edge is 1¾" deep × 2¾" tall, tight for two knobs that size side by side. Either the volume knob is smaller than the browse knob, or the enclosure height grows slightly. Not yet decided.
 
@@ -338,6 +338,69 @@ A tube/cylinder shape was considered and dropped in favor of this carved-block a
 | 37 | GPIO26 | Volume encoder SW (click) |
 
 Every previously-spare pin is now claimed by the second encoder — no further GPIO headroom for additional controls without freeing something else up. WhisPlay's onboard button (board pin 11 / GPIO17) remains unused, not wired to anything.
+
+---
+
+## Platform — App Selector & Future Apps
+
+New as of 2026-07-16: this device isn't a single-app Left of the Dial companion. It's a small platform that can launch between multiple long-play, low-interaction audio apps. The volume encoder's click is the entry point.
+
+### System Selector
+
+An iPod column-view menu, reached by clicking the volume encoder (short click vs. long-press as the trigger gesture is still undecided):
+
+```
+SYSTEM SELECTOR (column view)
+├── Apps
+│   ├── Left of the Dial   → its own treetop: Presets / Browse / Starred
+│   └── No Tape Left Behind → its own treetop: RCD Favs / Favorites / Browse
+└── Bluetooth / Audio Settings
+```
+
+The browse encoder navigates *within* whichever app is active. The volume encoder's click is a global jump straight to the System Selector from anywhere — not something reached by backing out through an app's own navigation. That keeps each app's back-stack simple; it never needs to know the system level exists.
+
+### App Module Contract
+
+Both apps already independently converged on the same three-tier pattern — a curated list, a personal list, and the full catalog:
+
+| | Curated | Personal | Full catalog |
+|---|---|---|---|
+| **Left of the Dial** | Presets | Starred | Browse |
+| **No Tape Left Behind** | RCD Favs (`rcd-favs.json`) | Favorites (`favorites.js`, localStorage) | Browse (`discover` mode) |
+
+That convergence is worth treating as the formal contract for any future app module: a content index, those three tiers, and a visual theme. If a future app can't be described that way, it doesn't fit this device cleanly.
+
+### No Tape Left Behind — Hardware Port
+
+Confirmed by reading the actual project (`/Users/mkudlacz/Projects/Internetarchiveplayer/`), not assumed:
+
+- It's a PWA that turns any Internet Archive audio collection into a player. Default collection `aadamjacobs` — Chicago live music recordings. **The collection ID is already user-configurable** — this app was built collection-agnostic from the start.
+- Index size: ~2,500 items, ~200KB, single-shot fetch (`rows=9999`) from IA's `advancedsearch.php`. An order of magnitude bigger than Left of the Dial's ~101 stations.
+- Design language: dark, minimal, amber accent (`#c8902a`) — SoundJam-era iTunes influence. Close in spirit to Left of the Dial's own amber palette, even though the two web apps were deliberately kept visually distinct from each other (see [[design-system]] in the app-side memory).
+- **Playback model is fundamentally different from Left of the Dial's.** Left of the Dial streams one indefinite internet-radio URL. No Tape Left Behind plays a *queue* of discrete audio files per concert (`player.js` — queue + Media Session API), with real track-to-track skip. A shared device shell can't assume "one stream, no queue" the way Left of the Dial alone would suggest.
+- Now Playing content differs too: Left of the Dial shows callsign/frequency; this app's equivalent needs artist/venue/date (`title`, `creator`, `date`, `coverage` fields from the IA metadata).
+
+### Open Questions — Platform Layer
+
+- [ ] Trigger gesture for the System Selector — short click or long-press of the volume encoder — not decided
+- [ ] Does audio keep playing while the System Selector or an app's Browse list is open, or does opening the selector pause playback? Real UX call, not yet made
+- [ ] Does switching apps stop the previous app's playback outright, or should there be some "still playing, tap to return" state? Leaning toward stop-on-switch as the simple default, not confirmed
+- [ ] Does each app remember its own last position (station/track + scroll depth) independently when you switch away and back? Proposed yes, not confirmed
+- [ ] **Browse at 2,500 items is a real scaling problem**, not solved by anything in the current interaction model. A flat encoder-scroll list that works for ~101 stations does not work for ~2,500 concerts — reaching the far end at a brisk pace would take minutes. Options, none chosen: alphabet-jump scrubbing (iPod-style), limiting hardware Browse to a curated/recent/popular subset (the web app's own `Popular` — downloads-sorted top 50 — is a ready-made candidate) and reserving full-archive richness for the browser front-end only
+- [ ] How does a queue-based app's Now Playing behave differently from a single-stream app's — does the browse encoder's click need to support "skip to next track in queue" as a distinct action from "back to select mode"? Not resolved; the shared-shell assumption needs to flex for this
+- [ ] Is the device software actually structured as a shared shell (encoders, playback, BT, WiFi, the generic treetop→list→select→now-playing pattern) with pluggable per-app modules (content index, three tiers, theme, queue-vs-stream behavior), or is that too ambitious for a v1 build? Not decided — this is a real software architecture commitment, not just a UI one
+
+### Future App Modules
+
+Given No Tape Left Behind is already collection-agnostic, the strongest, most concrete future-apps path is: **the same app module, pointed at different Internet Archive collections** — other live-music archives, old-time radio drama, field recordings, historical speeches, netlabel/ambient collections. That's not a new app to build, just new configuration of one already-built module.
+
+Beyond that, the category worth watching for is anything **free, web-based, and built for long, low-interaction listening** rather than active selection — genres of source, not specific verified products yet:
+- Other Internet Archive audio collections (see above — already supported)
+- College/community radio archives of past broadcasts, as distinct from Left of the Dial's live streams
+- Long-form DJ mixes or netlabel catalogs with permissive licensing
+- Anything with a stable, fetchable index and no login — the same constraint that makes Left of the Dial and Internet Archive both work here
+
+Nothing in this list is vetted the way Left of the Dial and No Tape Left Behind are — flagging as a direction, not a commitment.
 
 ---
 
