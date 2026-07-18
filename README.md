@@ -338,18 +338,38 @@ FRONT FACE                            SHORT EDGE (right)
 
 A tube/cylinder shape was considered and dropped in favor of this carved-block approach. E-ink was also considered and dropped — see Display above.
 
-### GPIO Assignments (confirmed free from WhisPlay source)
+### Full Pin Map — All 40 Pins
 
-| Board Pin | BCM | Function |
-|-----------|-----|----------|
-| 29 | GPIO5 | Browse encoder CLK |
-| 31 | GPIO6 | Browse encoder DT |
-| 32 | GPIO12 | Browse encoder SW (click) |
-| 33 | GPIO13 | Volume encoder CLK |
-| 36 | GPIO16 | Volume encoder DT |
-| 37 | GPIO26 | Volume encoder SW (click) |
+Every pin accounted for, not just the ones the encoders use. Left/right columns match the header's actual physical layout (two rows of 20).
 
-Every previously-spare pin is now claimed by the second encoder — no further GPIO headroom for additional controls without freeing something else up. WhisPlay's onboard button (board pin 11 / GPIO17) remains unused, not wired to anything.
+| Pin | BCM | Claimed by | | Pin | BCM | Claimed by |
+|-----|-----|-----------|---|-----|-----|-----------|
+| 1 | 3.3V | **Power — proposed encoder VCC tie-in** | | 2 | 5V | unused (PiSugar powers the Pi via back-contact pogo pins, not this pin) |
+| 3 | GPIO2 | WhisPlay — I²C (WM8960 audio control) | | 4 | 5V | unused |
+| 5 | GPIO3 | WhisPlay — I²C (WM8960 audio control) | | 6 | GND | free |
+| 7 | GPIO4 | WhisPlay — LCD RST | | 8 | GPIO14 (TXD) | **free — UART, not previously listed as available** |
+| 9 | GND | free | | 10 | GPIO15 (RXD) | **free — UART, not previously listed as available** |
+| 11 | GPIO17 | WhisPlay — onboard button (unused by our design, pin still claimed by the HAT) | | 12 | GPIO18 | WhisPlay — I²S audio data |
+| 13 | GPIO27 | WhisPlay — LCD DC | | 14 | GND | free |
+| 15 | GPIO22 | WhisPlay — LCD backlight | | 16 | GPIO23 | WhisPlay — RGB LED blue (unused) |
+| 17 | 3.3V | **Power — proposed encoder VCC tie-in** | | 18 | GPIO24 | WhisPlay — RGB LED green (unused) |
+| 19 | GPIO10 | WhisPlay — SPI0 (LCD data, MOSI) | | 20 | GND | free |
+| 21 | GPIO9 | WhisPlay — SPI0 (LCD data, MISO) | | 22 | GPIO25 | WhisPlay — RGB LED red (unused) |
+| 23 | GPIO11 | WhisPlay — SPI0 (LCD data, SCLK) | | 24 | GPIO8 | WhisPlay — SPI0 (LCD data, CE0) |
+| 25 | GND | free | | 26 | GPIO7 | WhisPlay — SPI0 (LCD data, CE1) |
+| 27 | ID_SD | **reserved — EEPROM ID, do not repurpose** | | 28 | ID_SC | **reserved — EEPROM ID, do not repurpose** |
+| 29 | GPIO5 | Browse encoder — CLK | | 30 | GND | **Ground — proposed encoder GND tie-in (closest to both encoder clusters)** |
+| 31 | GPIO6 | Browse encoder — DT | | 32 | GPIO12 | Browse encoder — SW (click) |
+| 33 | GPIO13 | Volume encoder — CLK | | 34 | GND | **Ground — proposed encoder GND tie-in** |
+| 35 | GPIO19 | WhisPlay — I²S audio data | | 36 | GPIO16 | Volume encoder — DT |
+| 37 | GPIO26 | Volume encoder — SW (click) | | 38 | GPIO20 | WhisPlay — I²S audio data |
+| 39 | GND | free | | 40 | GPIO21 | WhisPlay — I²S audio data |
+
+**All configured components connect with zero conflicts.** WhisPlay claims 18 signal pins (stacks directly through the header — no jumper wiring needed for its own connections). Both encoders claim their 6 signal pins (verified free against WhisPlay's source) plus power/ground taps at pins 1 or 17 (3.3V) and 30 or 34 (GND) — each encoder needs 5 wires total (CLK, DT, SW, VCC, GND), not just the 3 signal pins previously documented.
+
+**Two pins genuinely still free beyond that:** 8 and 10 (GPIO14/15, UART TX/RX) — not claimed by anything, previously undercounted in this doc's "spare pins" list. Real headroom for one more simple control (a button, an LED) if ever needed, but repurposing them means giving up the serial console — useful for debugging a headless Pi Zero during development. Worth keeping in reserve rather than spending casually.
+
+**Pins 27/28 (ID_SD/ID_SC) are not usable GPIO** regardless of what's free elsewhere — reserved for HAT EEPROM identification on the Pi platform generally, not specific to this build.
 
 ---
 
@@ -547,7 +567,8 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with WhisPlay stack
 - [ ] WhisPlay LCD driver — whisplay.py (PiSugar GitHub) is the library; confirm runs on Pi OS Lite Zero 2W
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
-- [ ] Measure actual Pi + WhisPlay + PiSugar stack height before carving the cavity — depth budget assumes ~1.5" for the electronics, unverified
+- [ ] Measure actual Pi + WhisPlay + PiSugar stack height before carving the cavity — depth budget assumes ~1.5" for the electronics, unverified. Not a fit risk either way: cavity depth is set by the knobs (1¾"), not the stack, so there's real margin even if this estimate is off
+- [ ] **Hammer header vs. PiSugar back-contact — physical compatibility unverified.** The no-solder hammer header (Adafruit #3662) is a through-hole component pressed into the Pi's GPIO holes from the top; PiSugar 3 Plus attaches via pogo pins to contact pads on the Pi's back. Whether the hammer header's pins protrude far enough on the back side to interfere with a flush pogo-pin seat isn't confirmed — check before ordering both
 - [ ] Confirm PiSugar 3 Plus USB-C port placement on the board before finalizing the bottom charging-port hole. If it doesn't naturally face down, planned fix is a short USB-C extension cable to a panel-mount jack — not a separate routing board
 - [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — product page fetch failed, verify before ordering
 - [ ] Two-knob edge fit — matched 30–35mm sizes vs. smaller volume knob vs. taller enclosure, not decided

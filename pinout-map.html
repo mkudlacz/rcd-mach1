@@ -1,0 +1,209 @@
+<title>RCD Hardware — Mach 1 GPIO Pinout Map</title>
+<style>
+  :root {
+    --paper: #eae4d3; --paper-raised: #f6f2e6; --ink: #2a2820; --ink-dim: #6b6753;
+    --line: rgba(42,40,32,0.22); --line-strong: rgba(42,40,32,0.42);
+    --accent: #b5602a; --accent-bg: rgba(181,96,42,0.14);
+    --whisplay: #5c7a52; --whisplay-bg: rgba(92,122,82,0.14);
+    --reserved: #96731f; --reserved-bg: rgba(150,115,31,0.18);
+    --shadow: rgba(42,40,32,0.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #1e1c17; --paper-raised: #29261f; --ink: #ede7d6; --ink-dim: #a39c86;
+      --line: rgba(237,231,214,0.18); --line-strong: rgba(237,231,214,0.34);
+      --accent: #e08a4f; --accent-bg: rgba(224,138,79,0.16);
+      --whisplay: #8fb283; --whisplay-bg: rgba(143,178,131,0.14);
+      --reserved: #d2a94f; --reserved-bg: rgba(210,169,79,0.18);
+      --shadow: rgba(0,0,0,0.4);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #1e1c17; --paper-raised: #29261f; --ink: #ede7d6; --ink-dim: #a39c86;
+    --line: rgba(237,231,214,0.18); --line-strong: rgba(237,231,214,0.34);
+    --accent: #e08a4f; --accent-bg: rgba(224,138,79,0.16);
+    --whisplay: #8fb283; --whisplay-bg: rgba(143,178,131,0.14);
+    --reserved: #d2a94f; --reserved-bg: rgba(210,169,79,0.18);
+    --shadow: rgba(0,0,0,0.4);
+  }
+  :root[data-theme="light"] {
+    --paper: #eae4d3; --paper-raised: #f6f2e6; --ink: #2a2820; --ink-dim: #6b6753;
+    --line: rgba(42,40,32,0.22); --line-strong: rgba(42,40,32,0.42);
+    --accent: #b5602a; --accent-bg: rgba(181,96,42,0.14);
+    --whisplay: #5c7a52; --whisplay-bg: rgba(92,122,82,0.14);
+    --reserved: #96731f; --reserved-bg: rgba(150,115,31,0.18);
+    --shadow: rgba(42,40,32,0.18);
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--paper); color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; margin: 0; }
+  body { padding-bottom: 4rem; }
+  .mono { font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace; font-variant-numeric: tabular-nums; }
+  .sheet { max-width: 1000px; margin: 0 auto; padding: 2.5rem 1.5rem 0; }
+  header { border-bottom: 1.5px solid var(--line-strong); padding-bottom: 1.25rem; margin-bottom: 1.75rem; }
+  .eyebrow { font-family: ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  h1 { font-size: 24px; margin: 0.2rem 0 0.35rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+  .dek { color: var(--ink-dim); font-size: 14px; max-width: 68ch; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; color: var(--ink-dim); margin: 0 0 0.9rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+  section { margin-bottom: 2.5rem; }
+
+  .legend { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.25rem; font-size: 12.5px; }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+  .swatch { width: 13px; height: 13px; border-radius: 3px; border: 1.25px solid var(--line-strong); flex-shrink: 0; }
+  .swatch.whisplay { background: var(--whisplay-bg); border-color: var(--whisplay); }
+  .swatch.encoder { background: var(--accent-bg); border-color: var(--accent); }
+  .swatch.free { background: transparent; border-style: dashed; }
+  .swatch.reserved { background: var(--reserved-bg); border-color: var(--reserved); }
+
+  .header-rail { overflow-x: auto; padding-bottom: 0.75rem; }
+  .header-grid {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(78px, 1fr));
+    gap: 3px;
+    width: max-content;
+    min-width: 100%;
+  }
+  .pin {
+    border: 1.25px solid var(--line-strong);
+    border-radius: 3px;
+    padding: 6px 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--paper-raised);
+    box-shadow: 1px 1px 0 var(--shadow);
+  }
+  .pin.whisplay { background: var(--whisplay-bg); border-color: var(--whisplay); }
+  .pin.encoder { background: var(--accent-bg); border-color: var(--accent); }
+  .pin.free { background: transparent; border-style: dashed; }
+  .pin.reserved { background: var(--reserved-bg); border-color: var(--reserved); }
+  .pin .num { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; }
+  .pin .bcm { font-family: ui-monospace, monospace; font-size: 9.5px; color: var(--ink-dim); }
+  .pin .label { font-size: 9.5px; line-height: 1.25; }
+
+  .row-caption { font-family: ui-monospace, monospace; font-size: 10px; color: var(--ink-dim); margin: 0.3rem 0; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .fact {
+    background: var(--paper-raised); border: 1px solid var(--line); border-radius: 3px;
+    padding: 0.9rem 1.1rem; margin-bottom: 0.75rem; font-size: 13.5px;
+  }
+  .fact strong { color: var(--ink); }
+  .fact.answer { border-color: var(--whisplay); }
+  .fact.answer .yes { color: var(--whisplay); font-weight: 700; }
+  .fact .flag { color: var(--reserved); font-weight: 700; }
+
+  .wiring-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .wiring-list li { font-size: 13.5px; display: flex; gap: 0.6rem; }
+  .wiring-list .tag { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 20px; flex-shrink: 0; margin-top: 2px; }
+  .wiring-list .tag.encoder { color: var(--accent); background: var(--accent-bg); }
+
+  footer.note { max-width: 1000px; margin: 0 auto; padding: 1rem 1.5rem 0; font-size: 12px; color: var(--ink-dim); border-top: 1px solid var(--line); }
+</style>
+
+<div class="sheet">
+  <header>
+    <span class="eyebrow">RCD Hardware — Mach 1</span>
+    <h1>GPIO pinout map — Pi Zero 2W + WhisPlay + two encoders</h1>
+    <p class="dek">All 40 pins accounted for. WhisPlay stacks directly through the header (no jumper wiring needed for its own connections); both encoders are jumper-wired to the pins verified free against WhisPlay's own source.</p>
+  </header>
+
+  <section>
+    <div class="fact answer">
+      <strong>Can everything connect?</strong> <span class="yes">Yes — zero conflicts.</span> WhisPlay claims 18 signal pins. Both encoders fit in the 6 pins already verified free, plus power/ground taps elsewhere on the header. Two pins (8, 10) are left over with nothing using them.
+    </div>
+    <div class="fact">
+      <strong>Does it physically fit?</strong> Footprint isn't a concern — WhisPlay matches the Pi's 65×30mm exactly, well inside the 5"×2¾" interior. Depth is set by the edge-mounted knobs (1¾"), not the electronics stack (~1.1–1.25" estimated) — real margin either way.
+    </div>
+    <div class="fact">
+      <strong>One thing not yet confirmed:</strong> whether the no-solder hammer header leaves the Pi's back side flush enough for PiSugar's pogo-pin contacts to still seat properly. <span class="flag">Check before ordering both parts together.</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Legend</h2>
+    <div class="legend">
+      <div class="legend-item"><span class="swatch whisplay"></span> WhisPlay (stacked, no wiring)</div>
+      <div class="legend-item"><span class="swatch encoder"></span> Encoder (jumper-wired)</div>
+      <div class="legend-item"><span class="swatch free"></span> Free</div>
+      <div class="legend-item"><span class="swatch reserved"></span> Reserved / not usable</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Header layout — physical pin order</h2>
+    <div class="header-rail">
+      <p class="row-caption">Row A — odd pins 1–39</p>
+      <div class="header-grid" id="rowA"></div>
+      <p class="row-caption" style="margin-top:0.6rem;">Row B — even pins 2–40</p>
+      <div class="header-grid" id="rowB"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Encoder wiring — 5 wires each, not 3</h2>
+    <p style="font-size:13.5px; color:var(--ink-dim); max-width:66ch; margin-top:-0.4rem;">Each encoder needs CLK, DT, and SW (the click switch) — but also VCC and GND, easy to forget since only the signal pins get discussed most often.</p>
+    <ul class="wiring-list">
+      <li><span class="tag encoder">Browse</span> CLK → pin 29 (GPIO5) · DT → pin 31 (GPIO6) · SW → pin 32 (GPIO12) · VCC → pin 1 or 17 (3.3V) · GND → pin 30 (nearest)</li>
+      <li><span class="tag encoder">Volume</span> CLK → pin 33 (GPIO13) · DT → pin 36 (GPIO16) · SW → pin 37 (GPIO26) · VCC → pin 1 or 17 (3.3V) · GND → pin 34 (nearest)</li>
+    </ul>
+  </section>
+</div>
+
+<footer class="note">Companion to the main build doc and the component-templates page in this project. WhisPlay's pin claims are verified against <code>whisplay.py</code> source; standard 40-pin header numbering is the same across all modern Raspberry Pi boards including Zero 2W.</footer>
+
+<script>
+  const rowAPins = [1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39];
+  const rowBPins = [2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40];
+
+  const data = {
+    1:  {bcm:"3.3V", label:"Encoder VCC tie-in", cls:"encoder"},
+    2:  {bcm:"5V",   label:"unused", cls:"free"},
+    3:  {bcm:"GPIO2", label:"WhisPlay I²C", cls:"whisplay"},
+    4:  {bcm:"5V",   label:"unused", cls:"free"},
+    5:  {bcm:"GPIO3", label:"WhisPlay I²C", cls:"whisplay"},
+    6:  {bcm:"GND",  label:"free", cls:"free"},
+    7:  {bcm:"GPIO4", label:"WhisPlay LCD RST", cls:"whisplay"},
+    8:  {bcm:"GPIO14", label:"free (UART TX)", cls:"free"},
+    9:  {bcm:"GND",  label:"free", cls:"free"},
+    10: {bcm:"GPIO15", label:"free (UART RX)", cls:"free"},
+    11: {bcm:"GPIO17", label:"WhisPlay button (unused)", cls:"whisplay"},
+    12: {bcm:"GPIO18", label:"WhisPlay I²S", cls:"whisplay"},
+    13: {bcm:"GPIO27", label:"WhisPlay LCD DC", cls:"whisplay"},
+    14: {bcm:"GND",  label:"free", cls:"free"},
+    15: {bcm:"GPIO22", label:"WhisPlay backlight", cls:"whisplay"},
+    16: {bcm:"GPIO23", label:"WhisPlay LED blue", cls:"whisplay"},
+    17: {bcm:"3.3V", label:"Encoder VCC tie-in", cls:"encoder"},
+    18: {bcm:"GPIO24", label:"WhisPlay LED green", cls:"whisplay"},
+    19: {bcm:"GPIO10", label:"WhisPlay SPI0 MOSI", cls:"whisplay"},
+    20: {bcm:"GND",  label:"free", cls:"free"},
+    21: {bcm:"GPIO9", label:"WhisPlay SPI0 MISO", cls:"whisplay"},
+    22: {bcm:"GPIO25", label:"WhisPlay LED red", cls:"whisplay"},
+    23: {bcm:"GPIO11", label:"WhisPlay SPI0 SCLK", cls:"whisplay"},
+    24: {bcm:"GPIO8", label:"WhisPlay SPI0 CE0", cls:"whisplay"},
+    25: {bcm:"GND",  label:"free", cls:"free"},
+    26: {bcm:"GPIO7", label:"WhisPlay SPI0 CE1", cls:"whisplay"},
+    27: {bcm:"ID_SD", label:"reserved — EEPROM ID", cls:"reserved"},
+    28: {bcm:"ID_SC", label:"reserved — EEPROM ID", cls:"reserved"},
+    29: {bcm:"GPIO5", label:"Browse enc. CLK", cls:"encoder"},
+    30: {bcm:"GND",  label:"Encoder GND tie-in", cls:"encoder"},
+    31: {bcm:"GPIO6", label:"Browse enc. DT", cls:"encoder"},
+    32: {bcm:"GPIO12", label:"Browse enc. SW", cls:"encoder"},
+    33: {bcm:"GPIO13", label:"Volume enc. CLK", cls:"encoder"},
+    34: {bcm:"GND",  label:"Encoder GND tie-in", cls:"encoder"},
+    35: {bcm:"GPIO19", label:"WhisPlay I²S", cls:"whisplay"},
+    36: {bcm:"GPIO16", label:"Volume enc. DT", cls:"encoder"},
+    37: {bcm:"GPIO26", label:"Volume enc. SW", cls:"encoder"},
+    38: {bcm:"GPIO20", label:"WhisPlay I²S", cls:"whisplay"},
+    39: {bcm:"GND",  label:"free", cls:"free"},
+    40: {bcm:"GPIO21", label:"WhisPlay I²S", cls:"whisplay"},
+  };
+
+  function renderRow(containerId, pins) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = pins.map(p => {
+      const d = data[p];
+      return `<div class="pin ${d.cls}"><span class="num">${p}</span><span class="bcm">${d.bcm}</span><span class="label">${d.label}</span></div>`;
+    }).join("");
+  }
+  renderRow("rowA", rowAPins);
+  renderRow("rowB", rowBPins);
+</script>
