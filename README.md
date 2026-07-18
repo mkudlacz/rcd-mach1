@@ -12,8 +12,8 @@ Moved into its own project on 2026-07-15 — previously developed inside the Lef
 |-----------|-------------------|--------------------|----------------------|-------------------------------------|-----------------|------------------|
 | **Status** | Defined | Defined | Option | **Build this one** | Defined | Defined |
 | **Est. Cost** | ~$135 | ~$150 | ~$160 | ~$175 | ~$175 | ~$260 |
-| **Display/Audio HAT** | AK2515 VFD | WhisPlay HAT | Pirate Audio Line-Out | WhisPlay HAT (button/RGB LED unused) | AK2515 VFD | AK2515 VFD |
-| **Display** | VFD 25×15 | 1.69" 240×280 color | 1.3" 240×240 IPS | **1.69" 240×280 color, landscape-leaning** | VFD 25×15 | VFD 25×15 |
+| **Display/Audio HAT** | AK2515 VFD | WhisPlay HAT | Pirate Audio Line-Out | **Waveshare WM8960 Audio HAT (stacked) + cabled display (separate)** | AK2515 VFD | AK2515 VFD |
+| **Display** | VFD 25×15 | 1.69" 240×280 color | 1.3" 240×240 IPS | **1.69" 240×280 color, same panel as WhisPlay used — cabled, not stacked** | VFD 25×15 | VFD 25×15 |
 | **Spectrum** | Hardware | Software FFT | Software FFT | **Undecided — Now Playing may be static text only** | Hardware | Hardware |
 | **Audio out** | Bluetooth | BT + speaker | BT + 3.5mm | **BT + speaker** | BT + RCA | BT + RCA |
 | **Speaker** | None | Built-in (small) | Separate | **Built-in (2" sq., via PH2.0 JST)** | None | None |
@@ -240,74 +240,69 @@ A single flat list mixing favorited content from both apps (no app-selection ste
 
 **Also open:** the two knobs may not both fit the short edge at their originally-planned 30–35mm size — that edge is 1¾" deep × 2¾" tall, tight for two knobs that size side by side. Either the volume knob is smaller than the browse knob, or the enclosure height grows slightly. Not yet decided.
 
-### Display — WhisPlay
+### Display — Waveshare 1.69" Cabled Module (WhisPlay Dropped)
 
-WhisPlay's 1.69" 240×280 color LCD, not e-ink (see Display/Audio HAT Options below for why e-ink was considered and dropped). The interaction model above (fast list scrolling, live volume feedback while turning the dial) is a poor fit for e-ink's refresh rate — 0.4s best-case partial refresh can't keep up with spinning through a station list or watching a volume level move in real time. WhisPlay's screen also brings its WM8960 audio codec bundled in, verified GPIO pinout, and a working driver library — one board instead of three, and no unresolved question about whether separate HATs can coexist on the GPIO header.
+**WhisPlay was dropped entirely on 2026-07-18**, not just its unused button/LED/mic features. The reasoning: WhisPlay welds the screen and the header-stacking audio board into one rigid PCB, which forces the screen's physical position to be dictated by GPIO header geometry rather than by where the enclosure actually needs it. Real board photos confirmed the header runs directly behind the screen (see the resolved Open Questions history below), which meant every fix short of this one was a workaround for a coupling this project never needed. WhisPlay's bundled extras — dual mics, RGB LED, onboard button, onboard speaker — were built for PiSugar's own target use case (a voice-assistant terminal), not this radio; keeping WhisPlay meant paying for and physically routing around hardware serving a product not being built here.
 
-The board is confirmed **65mm × 30mm** — identical footprint to the Pi Zero 2W, from PiSugar's own product page. The panel's active area works out to roughly **28mm × 33mm** (computed from the stated diagonal and resolution, not a published spec). Because the panel's long edge (33mm) can't fit inside the board's 30mm short dimension, it's forced to run along the board's 65mm long edge — the screen is inherently **landscape-leaning (~1.17:1)** when mounted in the board's natural orientation, not portrait. `USE_HORIZONTAL` in `whisplay.py` needs setting to match the framebuffer to this physical orientation; no physical rotation of the HAT is required.
+**Replacement: [Waveshare 1.69inch LCD Display Module](https://www.waveshare.com/1.69inch-lcd-module.htm)** — the *same panel* WhisPlay used (240×280, IPS, ST7789V2 driver chip), sold as a bare module on a **20cm GH1.25 8-pin cable** instead of a rigid stacked board. Every dimension already worked out for this screen carries over unchanged: ~28×33mm active area, landscape-leaning (~1.17:1) orientation, `luma.lcd`/`ST7789` driver notes. Only the mounting changes — cabled means the screen goes exactly where the enclosure wants it, flush behind the front panel, fully decoupled from where the compute stack or audio board physically sit. Confirmed via Waveshare's own product page and wiki (see Reference).
 
-Small screen, but that's the right size for this interaction model — a treetop menu and scrolling text lists don't need to visually compete with a knob the way a spectrum-bars-centric layout would have. Whether Now Playing also shows spectrum bars (WhisPlay's backlit color LCD can do it, unlike e-ink) isn't decided — the current interaction model only specifies callsign/frequency/volume there.
+**Wiring**: 8 signals total — SCLK, MOSI, CS, D/C, RST, backlight, plus VCC and GND. Standard, well-documented SPI pattern (confirmed against Adafruit's guides for the same class of display) — no new driver risk beyond what was already assumed for this exact panel under WhisPlay.
 
-WhisPlay's onboard button and RGB LED go unused — the encoder clicks handle everything the model calls for. Not wired to anything, just along for the ride on the board.
+**This also eliminates the "wire before stacking" workaround entirely.** Nothing forces an assembly order anymore — the display was the only thing whose position mattered, and it's no longer stacked on anything.
 
-### Voice Control — Considered, Not Decided
+### Audio — Waveshare WM8960 Audio HAT
 
-WhisPlay has dual onboard microphones (already in the parts list, no extra hardware needed). PiSugar has an official demo, [whisplay-ai-chatbot](https://github.com/PiSugar/whisplay-ai-chatbot), supporting push-to-talk, wake-word, or always-listening capture, feeding cloud LLMs (OpenAI, Claude, via API key) or local models.
+Now sourced separately from the screen: **Waveshare WM8960 Audio HAT** (~$15, no display, no mics, no LED — audio codec only). Its physical position doesn't matter the way the screen's did — nothing needs to see it or reach it — so it stacks normally on the GPIO header with no screen-position conflict, regardless of header type.
 
-**Local/offline processing needs hardware this build doesn't have** — the repo's own README recommends 8GB RAM (Pi 5 territory) or a Hailo AI HAT accelerator for offline mode. On the Pi Zero 2W, any voice feature would have to go through a cloud API — an ongoing dependency (API key, per-use cost, audio leaving the device, requires a live connection at the moment of speaking) that cuts against the self-sufficiency principle already chosen for this device (see Interaction Model above).
+**Open risk carried forward, unresolved:** exact GPIO pin usage for this specific board hasn't been verified against source the way WhisPlay's was. Confirm before ordering.
 
-**Also worth separating:** PiSugar's demo is a full conversational chatbot. What this project would actually want, if pursued, is much lighter — capture → cloud Whisper transcription → fuzzy-match the text against station names/genres/tags already in the app's DB → tune. No LLM reasoning needed for "play something jazzy." Not the same scope as adopting their demo wholesale. Confirmed feasible in principle — not yet built or tested.
+### Voice Control — Considered, Not Decided, Now Costs More
 
-**Interacts with the two-encoder decision above.** If voice becomes the primary way to find a station, the browse encoder's job shrinks — maybe down to paging a short favorites list rather than full click-wheel scrolling through the whole database. Could mean one physical control is enough after all. Not resolved either way; flagging the dependency rather than forcing it.
-
-**Not decided** whether to pursue this at all. Genuinely open until there's real hardware in hand to try both approaches against.
+With WhisPlay dropped, the dual microphones it would have provided for free are gone too. Voice control (see the original reasoning: cloud Whisper transcription → fuzzy-match against station names/genres/tags, not a full conversational chatbot) would now need a **separate mic module** as well, on top of the cloud-API dependency already flagged as cutting against this device's self-sufficiency principle. Was already "not decided"; now a further-out consideration than before, not a closer one. No change to the underlying reasoning, just a higher bar to actually pursuing it.
 
 ### Parts List
 
 | # | Component | Purpose | Est. Cost | Source |
 |---|-----------|---------|-----------|--------|
 | 1 | Raspberry Pi Zero 2W | Compute + WiFi + Bluetooth | $15 | raspberrypi.com |
-| 2 | PiSugar WhisPlay HAT | 1.69" color LCD + WM8960 audio codec (button/RGB LED unused) | $36 | pisugar.com |
-| 3 | PiSugar 3 Plus 5000mAh | Battery (back contact, no GPIO conflict) | $50 | pisugar.com |
-| 4 | 2" sq. full-range speaker, 8Ω 3W (2pcs) | External speaker via PH2.0 JST | ~$5 | Amazon (a.co/d/07hyu3he) |
-| 5 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
-| 6 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
-| 7 | GPIO hammer header (standard height, no-solder) | Confirmed real-board photos show the header runs directly behind the screen — a stacking header would push the screen back from the front panel. **Resolution: standard-height header, wire encoders/button to it *before* seating WhisPlay** (see Interaction Model open items) | $6 | Adafruit #3662 |
-| 8 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
-| 9 | USB-C wall adapter 5V 3A | Charging | $8 | Amazon |
-| 10 | Short PH2.0 JST cable | WhisPlay → speaker driver | $2 | Amazon |
-| 11 | Female-to-female jumper wires | Encoders → GPIO (2× encoders, 3 signal pins each) | $6 | Amazon |
-| 12 | MicroSD USB reader | Writing Pi OS image | $8 | Amazon |
-| 13 | Solid walnut block | Hand-carved enclosure body | ~$15–25 | local hardwood supplier |
-| 14 | Acrylic sheet (cut to size) | Front panel over the control cluster, decal with a window cut for the screen | ~$5–10 | Amazon / hardware store |
-| 15 | Silver decal/vinyl, cut with a window over the screen | Applied to the inside of the acrylic | ~$5 | Amazon / sign shop |
-| 16 | Misc (standoffs, wire, screws) | Assembly | $10 | Amazon |
-| | **Total** | | **~$190–205** | |
+| 2 | Waveshare WM8960 Audio HAT | Audio codec only — stacks normally, position doesn't matter | ~$15 | waveshare.com (confirm exact product page) |
+| 3 | Waveshare 1.69" LCD Display Module | Screen — cabled (20cm GH1.25 8-pin), mounted independently at the front panel | ~$15 | waveshare.com/1.69inch-lcd-module.htm |
+| 4 | PiSugar 3 Plus 5000mAh | Battery (back contact, no GPIO conflict) | $50 | pisugar.com |
+| 5 | 2" sq. full-range speaker, 8Ω 3W (2pcs) | External speaker, wired to WM8960 HAT's audio output | ~$5 | Amazon (a.co/d/07hyu3he) |
+| 6 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
+| 7 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
+| 8 | Panel-mount momentary button (optional) | No onboard button to piggyback on anymore (WhisPlay dropped) — a plain free-pin assignment like the encoders, not a parallel-wire trick | $3–5 | Amazon |
+| 9 | GPIO hammer header (standard height, no-solder) | No special height requirement now that the screen isn't stacked — a plain standard header for the WM8960 HAT + encoder/display wiring | $6 | Adafruit #3662 |
+| 10 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
+| 11 | USB-C wall adapter 5V 3A | Charging | $8 | Amazon |
+| 12 | Female-to-female jumper wires | Encoders, button, display → GPIO | $8 | Amazon |
+| 13 | MicroSD USB reader | Writing Pi OS image | $8 | Amazon |
+| 14 | Solid walnut block | Hand-carved enclosure body | ~$15–25 | local hardwood supplier |
+| 15 | Acrylic sheet (cut to size) | Front panel over the control cluster, decal with a window cut for the screen | ~$5–10 | Amazon / hardware store |
+| 16 | Silver decal/vinyl, cut with a window over the screen | Applied to the inside of the acrylic | ~$5 | Amazon / sign shop |
+| 17 | Misc (standoffs, wire, screws) | Assembly | $10 | Amazon |
+| | **Total** | | **~$200–225** | |
 
-### Assembly Order Matters — Wire Before Stacking
+### Assembly — No Special Order Required
 
-Confirmed from real board photos (PiSugar's own listing, front and back): WhisPlay's GPIO header runs directly behind the screen, along nearly the full length of one edge. A stacking header's protruding pins would land in that same strip and push the screen back from the front panel. **Resolution: standard-height header, with all jumper wiring attached before WhisPlay is seated, not after:**
-
-```
-1. Install standard-height hammer header on the bare Pi Zero 2W
-2. Wire browse encoder    → board pins 29/31/32 (+ VCC/GND)
-3. Wire volume encoder    → board pins 33/36/37 (+ VCC/GND)
-4. Wire button (optional) → board pin 11 / GPIO17, parallel to WhisPlay's
-                             own onboard button (+ GND)
-5. Route all wires out to the side, THEN seat WhisPlay HAT on top —
-   it sits at its normal low profile, screen stays flush to the front panel
-```
+With the screen decoupled from the header entirely, the "wire before stacking" workaround this section used to describe is no longer needed — nothing about assembly order matters anymore, because nothing critical is stacked on top of anything else:
 
 ```
-WhisPlay HAT      ← GPIO header (display, WM8960 audio; onboard button/LED unused
-                     unless parallel-wired per step 4 above)
-  └── PH2.0 JST ──────────────→ 2" sq. speaker driver (mounted in enclosure)
+WM8960 Audio HAT  ← GPIO header (audio codec; position doesn't matter,
+                     nothing needs to see or reach it)
+  └── speaker out ────────────→ 2" sq. speaker driver (mounted in enclosure)
 Pi Zero 2W        ← compute
 PiSugar 3 Plus    ← back contact pogo pins (battery)
   └── USB-C ─────────────────→ charging port (enclosure wall)
-```
 
-**Real open risk:** WhisPlay matches the Pi's footprint exactly, so there may not be much edge clearance for wires to escape out from underneath once WhisPlay is seated on top of them — unconfirmed until the real board is in hand. If this proves impractical, the stacking-header fallback still fits within the cavity's ~12–16mm of spare depth margin, it would just mean notching the front panel once the exact pin position is known.
+Display (cabled, 8-pin GH1.25) → mounted independently at the front panel,
+  wired to GPIO via the included cable — fully decoupled from the stack
+
+Browse encoder    → jumper wires → board pins 29/31/32 (+ VCC/GND)
+Volume encoder    → jumper wires → board pins 33/36/37 (+ VCC/GND)
+Button (optional) → jumper wire  → any free GPIO pin (+ GND) — no longer
+                     a parallel-wire trick, just a plain assignment
+```
 
 ### Audio Routing
 
@@ -350,38 +345,36 @@ FRONT FACE                            SHORT EDGE (right)
 
 A tube/cylinder shape was considered and dropped in favor of this carved-block approach. E-ink was also considered and dropped — see Display above.
 
-### Full Pin Map — All 40 Pins
+### Pin Map — Proposed, Partly Unverified
 
-Every pin accounted for, not just the ones the encoders use. Left/right columns match the header's actual physical layout (two rows of 20).
+WhisPlay's fixed 18-pin claim no longer applies — dropping it frees significantly more of the header than before. This table is **not** as solid as the old WhisPlay-era one: encoder pins are confirmed the same way as before, but the WM8960 HAT's actual pin usage is still unverified, and the display's pins below are a reasonable proposal, not something pulled from a source file the way WhisPlay's was.
 
 | Pin | BCM | Claimed by | | Pin | BCM | Claimed by |
 |-----|-----|-----------|---|-----|-----|-----------|
-| 1 | 3.3V | **Power — proposed encoder VCC tie-in** | | 2 | 5V | unused (PiSugar powers the Pi via back-contact pogo pins, not this pin) |
-| 3 | GPIO2 | WhisPlay — I²C (WM8960 audio control) | | 4 | 5V | unused |
-| 5 | GPIO3 | WhisPlay — I²C (WM8960 audio control) | | 6 | GND | free |
-| 7 | GPIO4 | WhisPlay — LCD RST | | 8 | GPIO14 (TXD) | **free — UART, not previously listed as available** |
-| 9 | GND | free | | 10 | GPIO15 (RXD) | **free — UART, not previously listed as available** |
-| 11 | GPIO17 | WhisPlay — onboard button (unused by our design, pin still claimed by the HAT) | | 12 | GPIO18 | WhisPlay — I²S audio data |
-| 13 | GPIO27 | WhisPlay — LCD DC | | 14 | GND | free |
-| 15 | GPIO22 | WhisPlay — LCD backlight | | 16 | GPIO23 | WhisPlay — RGB LED blue (unused) |
-| 17 | 3.3V | **Power — proposed encoder VCC tie-in** | | 18 | GPIO24 | WhisPlay — RGB LED green (unused) |
-| 19 | GPIO10 | WhisPlay — SPI0 (LCD data, MOSI) | | 20 | GND | free |
-| 21 | GPIO9 | WhisPlay — SPI0 (LCD data, MISO) | | 22 | GPIO25 | WhisPlay — RGB LED red (unused) |
-| 23 | GPIO11 | WhisPlay — SPI0 (LCD data, SCLK) | | 24 | GPIO8 | WhisPlay — SPI0 (LCD data, CE0) |
-| 25 | GND | free | | 26 | GPIO7 | WhisPlay — SPI0 (LCD data, CE1) |
-| 27 | ID_SD | **reserved — EEPROM ID, do not repurpose** | | 28 | ID_SC | **reserved — EEPROM ID, do not repurpose** |
-| 29 | GPIO5 | Browse encoder — CLK | | 30 | GND | **Ground — proposed encoder GND tie-in (closest to both encoder clusters)** |
+| 1 | 3.3V | Power — encoder VCC tie-in | | 2 | 5V | unused (PiSugar powers the Pi via back-contact pogo pins) |
+| 3 | GPIO2 | **WM8960 HAT — likely I²C control (unverified, TBD)** | | 4 | 5V | unused |
+| 5 | GPIO3 | **WM8960 HAT — likely I²C control (unverified, TBD)** | | 6 | GND | free |
+| 7 | GPIO4 | free | | 8 | GPIO14 (TXD) | free — UART, keep in reserve (serial console debug) |
+| 9 | GND | free | | 10 | GPIO15 (RXD) | free — UART, keep in reserve |
+| 11 | GPIO17 | free — no onboard button to piggyback on anymore; available for the optional button | | 12 | GPIO18 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
+| 13 | GPIO27 | proposed — display RST | | 14 | GND | free |
+| 15 | GPIO22 | proposed — display backlight | | 16 | GPIO23 | free |
+| 17 | 3.3V | Power — encoder VCC tie-in | | 18 | GPIO24 | free |
+| 19 | GPIO10 | proposed — display SPI MOSI | | 20 | GND | free |
+| 21 | GPIO9 | free (display doesn't need MISO — write-only) | | 22 | GPIO25 | proposed — display DC |
+| 23 | GPIO11 | proposed — display SPI SCLK | | 24 | GPIO8 | proposed — display SPI CE0 |
+| 25 | GND | free | | 26 | GPIO7 | free |
+| 27 | ID_SD | reserved — EEPROM ID, do not repurpose | | 28 | ID_SC | reserved — EEPROM ID, do not repurpose |
+| 29 | GPIO5 | Browse encoder — CLK | | 30 | GND | Ground — encoder GND tie-in |
 | 31 | GPIO6 | Browse encoder — DT | | 32 | GPIO12 | Browse encoder — SW (click) |
-| 33 | GPIO13 | Volume encoder — CLK | | 34 | GND | **Ground — proposed encoder GND tie-in** |
-| 35 | GPIO19 | WhisPlay — I²S audio data | | 36 | GPIO16 | Volume encoder — DT |
-| 37 | GPIO26 | Volume encoder — SW (click) | | 38 | GPIO20 | WhisPlay — I²S audio data |
-| 39 | GND | free | | 40 | GPIO21 | WhisPlay — I²S audio data |
+| 33 | GPIO13 | Volume encoder — CLK | | 34 | GND | Ground — encoder GND tie-in |
+| 35 | GPIO19 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** | | 36 | GPIO16 | Volume encoder — DT |
+| 37 | GPIO26 | Volume encoder — SW (click) | | 38 | GPIO20 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
+| 39 | GND | free | | 40 | GPIO21 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
 
-**All configured components connect with zero conflicts.** WhisPlay claims 18 signal pins (stacks directly through the header — no jumper wiring needed for its own connections). Both encoders claim their 6 signal pins (verified free against WhisPlay's source) plus power/ground taps at pins 1 or 17 (3.3V) and 30 or 34 (GND) — each encoder needs 5 wires total (CLK, DT, SW, VCC, GND), not just the 3 signal pins previously documented.
+**Real headroom increase from dropping WhisPlay:** roughly a dozen pins that were locked up in unused RGB LED, onboard button, and other WhisPlay-specific functions are now genuinely free — including pin 11/GPIO17 for the optional button, no longer dependent on piggybacking off an onboard switch that doesn't exist anymore.
 
-**Two pins genuinely still free beyond that:** 8 and 10 (GPIO14/15, UART TX/RX) — not claimed by anything, previously undercounted in this doc's "spare pins" list. Real headroom for one more simple control (a button, an LED) if ever needed, but repurposing them means giving up the serial console — useful for debugging a headless Pi Zero during development. Worth keeping in reserve rather than spending casually.
-
-**Pins 27/28 (ID_SD/ID_SC) are not usable GPIO** regardless of what's free elsewhere — reserved for HAT EEPROM identification on the Pi platform generally, not specific to this build.
+**Still open:** confirm the WM8960 HAT's actual pin usage against its real documentation before finalizing the display pin proposal above — if it doesn't follow the same I²C/I²S convention guessed here, the display assignment may need to shift.
 
 ---
 
@@ -517,7 +510,8 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 
 | HAT | Display | Audio out | Speaker | Buttons | Price | Verdict |
 |-----|---------|-----------|---------|---------|-------|---------|
-| PiSugar WhisPlay | 1.69" 240×280 color | PH2.0 JST only | Built-in | 1 | $36 | **Mk.2A/Mk.2C — chosen** |
+| PiSugar WhisPlay | 1.69" 240×280 color | PH2.0 JST only | Built-in | 1 | $36 | Mk.2A — chosen. **Dropped for Mk.2C on 2026-07-18** — welds screen position to header geometry, unused mics/LED/button paid for regardless |
+| Waveshare WM8960 Audio HAT + Waveshare 1.69" LCD Module (separate) | 1.69" 240×280 color, cabled | Speaker terminals | None onboard, external via HAT | None | ~$30 | **Mk.2C — chosen.** Same screen spec as WhisPlay, decoupled from the header |
 | Pimoroni Pirate Audio Line-Out | 1.3" 240×240 IPS | 3.5mm stereo line | None | 4 | $23 | Mk.2B option |
 | Pimoroni Pirate Audio Mini Speaker | 1.3" 240×240 IPS | Speaker terminals | 1W onboard | 4 | $23 | 4-btn enclosure issue |
 | Pimoroni Pirate Audio Headphone Amp | 1.3" 240×240 IPS | 3.5mm headphone | None | 4 | $23 | 4-btn enclosure issue |
@@ -549,7 +543,7 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 | Stream playback | `mpv` | Radio stream URLs |
 | Audio routing | `PulseAudio` | BT sink; monitor source for FFT |
 | Bluetooth | `bluez` + `pulseaudio-module-bluetooth` | `bluetoothctl` for pairing |
-| GPIO | Python + `gpiozero` | Encoders + LED; can run against `gpiozero`'s mock pin factory for desktop dev without hardware |
+| GPIO | Python + `gpiozero` | Encoders + optional button; can run against `gpiozero`'s mock pin factory for desktop dev without hardware |
 | Display (Mk.1/3/4) | Audio signal → AK2515 | Hardware spectrum |
 | Display (Mk.2A/2B/2C) | `sounddevice` + `numpy` FFT → LCD | Software spectrum, amber-on-black, if kept — not yet decided for Mk.2C; frame content (PIL image) can be built/previewed on desktop, only the final SPI push needs real hardware |
 | Station DB sync | HTTP fetch → static `stations.json` | Device pulls the live list from `tuner.redcontroldeck.com` over WiFi on its own — no phone dependency. Needs a new static JSON export on the app side; DB currently lives only inside Left of the Dial's `index.html` JS |
@@ -573,19 +567,23 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 ## Open Questions
 
 **Mk.2C (canonical — active):**
-- [x] Encoder GPIO confirmed free: board pins 29/31/32 (BCM 5/6/12), and 33/36/37 for the second encoder — verified against whisplay.py source
-- [x] WhisPlay board footprint confirmed: 65×30mm, identical to Pi Zero 2W — from pisugar.com
-- [ ] Locate WM8960 HPOUTL/HPOUTR/GND pads on WhisPlay PCB — confirm accessible before ordering
-- [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with WhisPlay stack
-- [ ] WhisPlay LCD driver — whisplay.py (PiSugar GitHub) is the library; confirm runs on Pi OS Lite Zero 2W
+
+*Resolved by dropping WhisPlay (2026-07-18) — kept here as history, not live:*
+- [x] Header-behind-screen coupling confirmed from real board photos → resolved by decoupling the screen from the header entirely (cabled display), not by any wiring workaround
+- [x] Hammer header vs. PiSugar back-contact physical compatibility question → still technically relevant (PiSugar's pogo-pin contacts don't care what stacks on the header), but no longer screen-position-critical since the screen isn't stacked
+- [x] Possible physical power switch on WhisPlay's board → moot, WhisPlay is dropped; device now needs its own power-switch answer, see new item below
+
+*Still open:*
+- [x] Encoder GPIO confirmed free: board pins 29/31/32 (BCM 5/6/12), and 33/36/37 for the second encoder
+- [x] Waveshare 1.69" LCD Module confirmed to be the same panel/chip WhisPlay used (240×280, ST7789V2) — from Waveshare's own product page
+- [ ] **WM8960 HAT's actual GPIO pin usage unverified** — the pin map above guesses it follows WhisPlay's I²C/I²S pattern; confirm against real documentation before finalizing the display's proposed pins
+- [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it
+- [ ] Hammer header vs. PiSugar back-contact — still unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
-- [ ] Measure actual Pi + WhisPlay + PiSugar stack height before carving the cavity — depth budget assumes ~1.5" for the electronics, unverified. Not a fit risk either way: cavity depth is set by the knobs (1¾"), not the stack, so there's real margin even if this estimate is off
-- [ ] **Hammer header vs. PiSugar back-contact — physical compatibility unverified.** The no-solder hammer header (Adafruit #3662) is a through-hole component pressed into the Pi's GPIO holes from the top; PiSugar 3 Plus attaches via pogo pins to contact pads on the Pi's back. Whether the hammer header's pins protrude far enough on the back side to interfere with a flush pogo-pin seat isn't confirmed — check before ordering both
-- [x] **Confirmed from real product photos (PiSugar's own listing, front and back):** WhisPlay's GPIO header runs almost the full length of one long edge of the board, directly behind a meaningful portion of the screen, not tucked into an unused corner. A stacking header's protruding pins would emerge in that same edge-adjacent strip as the screen itself — this is a real, structural risk to screen positioning, not a remote edge case.
-- [x] **Resolution: pre-wire before stacking, not a stacking header.** Attach the encoder and button jumper wires to a standard-height header on the bare Pi first, route the wires out, then seat WhisPlay on top afterward. WhisPlay sits at its normal low profile; the screen stays as close to the front panel as planned. Trade-off: those connections have to happen before WhisPlay is seated, and reaching them again later means unstacking WhisPlay. Real open risk: WhisPlay matches the Pi's footprint exactly, so there may not be much edge clearance for the wires to escape out from underneath once WhisPlay is seated on top of them — unconfirmed until the real board is in hand.
-- [ ] **Possible physical power switch spotted on the board** (back-side photo shows a component marked "1A 250V AC," "NO" near the top edge, characteristic of a mechanical toggle/slide switch) — not yet confirmed what it does. If it's a real hardware power switch, the enclosure design hasn't accounted for it anywhere; nothing in this doc currently addresses how the device turns on and off at all
-- [ ] Confirm PiSugar 3 Plus USB-C port placement on the board before finalizing the bottom charging-port hole. If it doesn't naturally face down, planned fix is a short USB-C extension cable to a panel-mount jack — not a separate routing board
-- [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — product page fetch failed, verify before ordering
+- [ ] Measure actual stack height before carving the cavity — not a fit risk either way, cavity depth is set by the knobs (1¾"), real margin regardless
+- [ ] **Device needs an actual power on/off answer** — nothing in this doc addresses it. Software-only (always-on, sleeps when idle) vs. a real physical switch, not decided
+- [ ] Confirm PiSugar 3 Plus USB-C port placement before finalizing the bottom charging-port hole. If it doesn't face down, planned fix is a short USB-C extension cable to a panel-mount jack
+- [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — verify before ordering
 - [ ] Two-knob edge fit — matched 30–35mm sizes vs. smaller volume knob vs. taller enclosure, not decided
 - [ ] BT speaker pairing/selection UX inside the volume encoder's click — which encoder navigates, how to connect, how to back out
 - [ ] Add-to-favorites has no gesture on the device either — likely browser-only, not confirmed
@@ -593,8 +591,8 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [ ] Decal/acrylic window registration — the cutout needs to align precisely with the screen's actual active area; confirm exact position before cutting
 - [ ] Station DB needs a fetchable JSON export on the Left of the Dial app side for WiFi sync
 - [ ] On-device favorites persistence format (local JSON file) — implementation TBD
-- [ ] WhisPlay active screen area (~28×33mm) is computed from diagonal + resolution, not a published spec — confirm against real hardware once it arrives
-- [ ] Voice control — pursue or not (see Voice Control section above)
+- [ ] Display active screen area (~28×33mm) is computed from diagonal + resolution, not a published spec — confirm against real hardware once it arrives
+- [ ] Voice control — pursue or not, now costs a separate mic module too (see Voice Control section above)
 - [ ] Always prototype before cutting the enclosure
 
 **Mk.1 (backlog):**
@@ -605,34 +603,37 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 
 ## Mk.2C Shopping List (canonical build)
 
-Buy Pi + WhisPlay + PiSugar from their respective makers in one pass. Everything else Amazon or local.
+Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everything else Amazon or local.
 
 | Item | Where | ~Price |
 |------|-------|--------|
 | Raspberry Pi Zero 2W | raspberrypi.com or Adafruit | $15 |
-| PiSugar WhisPlay HAT | pisugar.com | $36 |
-| PiSugar 3 Plus 5000mAh | pisugar.com (same order) | $50 |
+| Waveshare WM8960 Audio HAT | waveshare.com (confirm exact product page) | ~$15 |
+| Waveshare 1.69" LCD Display Module | waveshare.com/1.69inch-lcd-module.htm | ~$15 |
+| PiSugar 3 Plus 5000mAh | pisugar.com | $50 |
 | KY-040 rotary encoder ×2 | Amazon | $10 |
 | Machined aluminum knobs ×2, 6mm D-shaft | Amazon "6mm D shaft aluminum knob" or Rean | $20–30 |
+| Panel-mount momentary button (optional) | Amazon | $3–5 |
 | 2" sq. full-range speaker 8Ω 3W (2pcs) | Amazon (a.co/d/07hyu3he) | ~$5 |
-| Short PH2.0 JST cable | Amazon | $2 |
 | GPIO hammer header (standard height, no-solder) | Adafruit #3662 | $6 |
 | MicroSD 32GB (Samsung Endurance) | Amazon | $8 |
 | USB-C wall adapter 5V 3A | Amazon | $8 |
-| Female-to-female jumper wires | Amazon | $6 |
+| Female-to-female jumper wires | Amazon | $8 |
 | MicroSD USB reader | Amazon | $8 |
 | Solid walnut block | Local hardwood supplier | $15–25 |
 | Acrylic sheet (cut to size) | Amazon / hardware store | $5–10 |
 | Silver decal/vinyl, cut with a window over the screen | Amazon / sign shop | $5 |
 | Misc (standoffs, screws) | Amazon | $10 |
-| **Total** | | **~$205–220** |
+| **Total** | | **~$200–225** |
 
 ---
 
 ## Reference
 
 - App: `tuner.redcontroldeck.com` · app repo: `github.com/mkudlacz/left-of-the-dial`
-- PiSugar WhisPlay: pisugar.com/products/whisplay-hat-for-pi-zero-2w-audio-display
+- Waveshare 1.69" LCD Display Module (Mk.2C display, replaces WhisPlay's screen): waveshare.com/1.69inch-lcd-module.htm
+- Waveshare 1.69" LCD Module wiki (pinout/setup): waveshare.com/wiki/1.69inch_LCD_Module
+- PiSugar WhisPlay (Mk.2A only — dropped for Mk.2C, see Display section above): pisugar.com/products/whisplay-hat-for-pi-zero-2w-audio-display
 - PiSugar 3 Plus: pisugar.com/products/pisugar-3-raspberry-pi-zero-battery
 - PiSugar S Plus: pisugar.com/collections/all
 - PiSugar WhisPlay AI chatbot demo: github.com/PiSugar/whisplay-ai-chatbot
