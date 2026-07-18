@@ -272,7 +272,7 @@ WhisPlay has dual onboard microphones (already in the parts list, no extra hardw
 | 4 | 2" sq. full-range speaker, 8Ω 3W (2pcs) | External speaker via PH2.0 JST | ~$5 | Amazon (a.co/d/07hyu3he) |
 | 5 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
 | 6 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
-| 7 | GPIO **stacking** header (no-solder) | Must be a stacking/pass-through header, not a standard-height one — WhisPlay's own PCB covers the Pi's header once seated, so encoder jumper wires need pins that protrude *above* WhisPlay, not ones buried underneath it. Confirm Adafruit #3662 is this variant, or swap for one that is | $6–10 | Adafruit / verify before ordering |
+| 7 | GPIO hammer header (standard height, no-solder) | Confirmed real-board photos show the header runs directly behind the screen — a stacking header would push the screen back from the front panel. **Resolution: standard-height header, wire encoders/button to it *before* seating WhisPlay** (see Interaction Model open items) | $6 | Adafruit #3662 |
 | 8 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
 | 9 | USB-C wall adapter 5V 3A | Charging | $8 | Amazon |
 | 10 | Short PH2.0 JST cable | WhisPlay → speaker driver | $2 | Amazon |
@@ -284,18 +284,30 @@ WhisPlay has dual onboard microphones (already in the parts list, no extra hardw
 | 16 | Misc (standoffs, wire, screws) | Assembly | $10 | Amazon |
 | | **Total** | | **~$190–205** | |
 
-### Stack (top to bottom, zero soldering)
+### Assembly Order Matters — Wire Before Stacking
+
+Confirmed from real board photos (PiSugar's own listing, front and back): WhisPlay's GPIO header runs directly behind the screen, along nearly the full length of one edge. A stacking header's protruding pins would land in that same strip and push the screen back from the front panel. **Resolution: standard-height header, with all jumper wiring attached before WhisPlay is seated, not after:**
 
 ```
-WhisPlay HAT      ← GPIO header (display, WM8960 audio; onboard button/LED unused)
+1. Install standard-height hammer header on the bare Pi Zero 2W
+2. Wire browse encoder    → board pins 29/31/32 (+ VCC/GND)
+3. Wire volume encoder    → board pins 33/36/37 (+ VCC/GND)
+4. Wire button (optional) → board pin 11 / GPIO17, parallel to WhisPlay's
+                             own onboard button (+ GND)
+5. Route all wires out to the side, THEN seat WhisPlay HAT on top —
+   it sits at its normal low profile, screen stays flush to the front panel
+```
+
+```
+WhisPlay HAT      ← GPIO header (display, WM8960 audio; onboard button/LED unused
+                     unless parallel-wired per step 4 above)
   └── PH2.0 JST ──────────────→ 2" sq. speaker driver (mounted in enclosure)
 Pi Zero 2W        ← compute
 PiSugar 3 Plus    ← back contact pogo pins (battery)
   └── USB-C ─────────────────→ charging port (enclosure wall)
-
-Encoder CLK/DT/SW → jumper wires → board pins 29/31/32 (browse)
-Encoder CLK/DT/SW → jumper wires → board pins 33/36/37 (volume)
 ```
+
+**Real open risk:** WhisPlay matches the Pi's footprint exactly, so there may not be much edge clearance for wires to escape out from underneath once WhisPlay is seated on top of them — unconfirmed until the real board is in hand. If this proves impractical, the stacking-header fallback still fits within the cavity's ~12–16mm of spare depth margin, it would just mean notching the front panel once the exact pin position is known.
 
 ### Audio Routing
 
@@ -569,7 +581,9 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
 - [ ] Measure actual Pi + WhisPlay + PiSugar stack height before carving the cavity — depth budget assumes ~1.5" for the electronics, unverified. Not a fit risk either way: cavity depth is set by the knobs (1¾"), not the stack, so there's real margin even if this estimate is off
 - [ ] **Hammer header vs. PiSugar back-contact — physical compatibility unverified.** The no-solder hammer header (Adafruit #3662) is a through-hole component pressed into the Pi's GPIO holes from the top; PiSugar 3 Plus attaches via pogo pins to contact pads on the Pi's back. Whether the hammer header's pins protrude far enough on the back side to interfere with a flush pogo-pin seat isn't confirmed — check before ordering both
-- [ ] **The header must be a stacking/pass-through type, not standard-height — unconfirmed which Adafruit #3662 actually is.** WhisPlay's own PCB covers the Pi's entire 40-pin header once seated. Encoder jumper wires need pins that protrude *above* WhisPlay's board to clip onto; a standard-height header would bury the "free" pins underneath WhisPlay with no physical access. The earlier "verified free against WhisPlay's source" claim only confirmed those pins are electrically unclaimed by WhisPlay's driver — it never confirmed physical reachability once assembled. Both checks are needed; only one is done
+- [x] **Confirmed from real product photos (PiSugar's own listing, front and back):** WhisPlay's GPIO header runs almost the full length of one long edge of the board, directly behind a meaningful portion of the screen, not tucked into an unused corner. A stacking header's protruding pins would emerge in that same edge-adjacent strip as the screen itself — this is a real, structural risk to screen positioning, not a remote edge case.
+- [x] **Resolution: pre-wire before stacking, not a stacking header.** Attach the encoder and button jumper wires to a standard-height header on the bare Pi first, route the wires out, then seat WhisPlay on top afterward. WhisPlay sits at its normal low profile; the screen stays as close to the front panel as planned. Trade-off: those connections have to happen before WhisPlay is seated, and reaching them again later means unstacking WhisPlay. Real open risk: WhisPlay matches the Pi's footprint exactly, so there may not be much edge clearance for the wires to escape out from underneath once WhisPlay is seated on top of them — unconfirmed until the real board is in hand.
+- [ ] **Possible physical power switch spotted on the board** (back-side photo shows a component marked "1A 250V AC," "NO" near the top edge, characteristic of a mechanical toggle/slide switch) — not yet confirmed what it does. If it's a real hardware power switch, the enclosure design hasn't accounted for it anywhere; nothing in this doc currently addresses how the device turns on and off at all
 - [ ] Confirm PiSugar 3 Plus USB-C port placement on the board before finalizing the bottom charging-port hole. If it doesn't naturally face down, planned fix is a short USB-C extension cable to a panel-mount jack — not a separate routing board
 - [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — product page fetch failed, verify before ordering
 - [ ] Two-knob edge fit — matched 30–35mm sizes vs. smaller volume knob vs. taller enclosure, not decided
@@ -602,7 +616,7 @@ Buy Pi + WhisPlay + PiSugar from their respective makers in one pass. Everything
 | Machined aluminum knobs ×2, 6mm D-shaft | Amazon "6mm D shaft aluminum knob" or Rean | $20–30 |
 | 2" sq. full-range speaker 8Ω 3W (2pcs) | Amazon (a.co/d/07hyu3he) | ~$5 |
 | Short PH2.0 JST cable | Amazon | $2 |
-| GPIO **stacking** header (no-solder) | Adafruit — confirm #3662 is the stacking variant | $6–10 |
+| GPIO hammer header (standard height, no-solder) | Adafruit #3662 | $6 |
 | MicroSD 32GB (Samsung Endurance) | Amazon | $8 |
 | USB-C wall adapter 5V 3A | Amazon | $8 |
 | Female-to-female jumper wires | Amazon | $6 |
@@ -633,3 +647,4 @@ Buy Pi + WhisPlay + PiSugar from their respective makers in one pass. Everything
 - Waveshare 1.28" touch LCD: pishop.us/product/1-28inch-touch-lcd/
 - Waveshare 4.2" e-ink raw display: pishop.us/product/400x300-4-2inch-e-ink-raw-display/
 - Reference photos: `Amazon.com DaierTek 1590BB stomp box enclosure.pdf`, `Amazon.com Shutao 2in speaker.pdf` — both evaluated and passed over (wrong proportions / too deep) but kept for comparison
+- `whisplay-board-front.jpg`, `whisplay-board-back.jpg` — actual PiSugar product photos, front (screen side) and back (GPIO header side). Confirmed the header runs directly behind the screen — the basis for the wire-before-stacking assembly order above
