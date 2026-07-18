@@ -272,7 +272,7 @@ WhisPlay has dual onboard microphones (already in the parts list, no extra hardw
 | 4 | 2" sq. full-range speaker, 8Ω 3W (2pcs) | External speaker via PH2.0 JST | ~$5 | Amazon (a.co/d/07hyu3he) |
 | 5 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
 | 6 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
-| 7 | GPIO hammer header | No-solder GPIO install | $6 | Adafruit #3662 |
+| 7 | GPIO **stacking** header (no-solder) | Must be a stacking/pass-through header, not a standard-height one — WhisPlay's own PCB covers the Pi's header once seated, so encoder jumper wires need pins that protrude *above* WhisPlay, not ones buried underneath it. Confirm Adafruit #3662 is this variant, or swap for one that is | $6–10 | Adafruit / verify before ordering |
 | 8 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
 | 9 | USB-C wall adapter 5V 3A | Charging | $8 | Amazon |
 | 10 | Short PH2.0 JST cable | WhisPlay → speaker driver | $2 | Amazon |
@@ -569,6 +569,7 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
 - [ ] Measure actual Pi + WhisPlay + PiSugar stack height before carving the cavity — depth budget assumes ~1.5" for the electronics, unverified. Not a fit risk either way: cavity depth is set by the knobs (1¾"), not the stack, so there's real margin even if this estimate is off
 - [ ] **Hammer header vs. PiSugar back-contact — physical compatibility unverified.** The no-solder hammer header (Adafruit #3662) is a through-hole component pressed into the Pi's GPIO holes from the top; PiSugar 3 Plus attaches via pogo pins to contact pads on the Pi's back. Whether the hammer header's pins protrude far enough on the back side to interfere with a flush pogo-pin seat isn't confirmed — check before ordering both
+- [ ] **The header must be a stacking/pass-through type, not standard-height — unconfirmed which Adafruit #3662 actually is.** WhisPlay's own PCB covers the Pi's entire 40-pin header once seated. Encoder jumper wires need pins that protrude *above* WhisPlay's board to clip onto; a standard-height header would bury the "free" pins underneath WhisPlay with no physical access. The earlier "verified free against WhisPlay's source" claim only confirmed those pins are electrically unclaimed by WhisPlay's driver — it never confirmed physical reachability once assembled. Both checks are needed; only one is done
 - [ ] Confirm PiSugar 3 Plus USB-C port placement on the board before finalizing the bottom charging-port hole. If it doesn't naturally face down, planned fix is a short USB-C extension cable to a panel-mount jack — not a separate routing board
 - [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — product page fetch failed, verify before ordering
 - [ ] Two-knob edge fit — matched 30–35mm sizes vs. smaller volume knob vs. taller enclosure, not decided
@@ -601,7 +602,7 @@ Buy Pi + WhisPlay + PiSugar from their respective makers in one pass. Everything
 | Machined aluminum knobs ×2, 6mm D-shaft | Amazon "6mm D shaft aluminum knob" or Rean | $20–30 |
 | 2" sq. full-range speaker 8Ω 3W (2pcs) | Amazon (a.co/d/07hyu3he) | ~$5 |
 | Short PH2.0 JST cable | Amazon | $2 |
-| GPIO hammer header | Adafruit #3662 | $6 |
+| GPIO **stacking** header (no-solder) | Adafruit — confirm #3662 is the stacking variant | $6–10 |
 | MicroSD 32GB (Samsung Endurance) | Amazon | $8 |
 | USB-C wall adapter 5V 3A | Amazon | $8 |
 | Female-to-female jumper wires | Amazon | $6 |
