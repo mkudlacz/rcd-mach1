@@ -61,7 +61,7 @@
           <span class="tag warn">estimated</span>
           <div style="width:65mm; height:30mm; background:var(--surface); border:1.25px solid var(--ink); border-radius:2px;"></div>
           <span class="mono" style="font-size:.72rem; font-weight:600;">≈65 × 30mm</span>
-          <span style="font-size:.78rem; font-weight:600; text-align:center;">PiSugar 3 Plus</span>
+          <span style="font-size:.78rem; font-weight:600; text-align:center;">PiSugar S, 1200mAh</span>
           <span style="font-size:.7rem; color:var(--ink-dim); text-align:center; max-width:18ch;">back-mounted, typical PiSugar sizing</span>
         </div>
 
@@ -109,7 +109,7 @@
     <h2>Depth budget — side profile</h2>
     <p class="section-note" style="margin-top:-8px;">Parts don't have to stack in one column — lay them side by side if that suits the cavity better. This is what depth each part actually needs, wherever it sits.</p>
     <div class="verify" style="margin-bottom:16px;">
-      <p><strong>The ceiling: 1¾" / 44.5mm</strong> — the full interior depth of the cavity, set by the edge-mounted knobs' clearance requirement, not by any part below. Check any new part's depth against this number directly before ordering it — a 3" speaker driver, for example, typically runs 47–52mm and does <b>not</b> fit (checked 2026-09-06 against Dayton Audio's and Shutao's own spec sheets).</p>
+      <p><strong>The ceiling: 2.5" / 63.5mm</strong> — the full interior depth of the cavity, set by the edge-mounted knobs' clearance requirement, not by any part below. Resized 2026-09-07 (up from 1¾"/44.5mm) specifically to clear a 3" speaker driver, which typically runs 47–52mm and did <b>not</b> fit the old depth (checked 2026-09-06 against Dayton Audio's and Shutao's own spec sheets) — still mono 2" as speced, but the option is open again if reconsidered. Check any new part's depth against this number directly before ordering it.</p>
     </div>
     <div style="display:flex; flex-direction:column; gap:12px;">
       <div style="display:flex; align-items:center; gap:12px;">
@@ -125,7 +125,7 @@
         <span class="mono" style="font-size:.86rem;">10mm — encoder body behind the panel <span class="tag warn" style="margin-left:6px;">estimated</span></span>
       </div>
     </div>
-    <p class="section-note">Not a fit risk either way — cavity depth is set by the edge-mounted knobs (1¾"), which already has real margin over any plausible stack depth. Still worth measuring the real stack once the HAT arrives, before finalizing anything internal.</p>
+    <p class="section-note">Not a fit risk either way — cavity depth is set by the edge-mounted knobs (2.5" as of 2026-09-07), which already has real margin over any plausible stack depth. Still worth measuring the real stack once the HAT arrives, before finalizing anything internal.</p>
   </section>
 
   <section>
@@ -136,15 +136,15 @@
       <h3>Before touching the walnut</h3>
       <ul class="checklist">
         <li><input type="checkbox"><span>Practice the layer-cutting technique on scrap pine or plywood first.<span class="fine">Mistakes on a test layer are cheap; mistakes on the final material aren't, especially with both money and time scarce right now.</span></span></li>
-        <li><input type="checkbox"><span>Confirm the two-knob edge fit at 30–35mm on the actual 1¾"-deep, 2¾"-tall short edge before committing to cavity height.<span class="fine">May need a smaller volume knob or a taller enclosure — not yet decided.</span></span></li>
-        <li><input type="checkbox"><span>Measure the real Pi + header + WM8960 HAT + PiSugar stack height once parts arrive.<span class="fine">Not a fit risk (knobs set the 1¾" depth either way) but worth knowing before you commit to a layer count.</span></span></li>
+        <li><input type="checkbox" checked disabled><span>Two-knob edge fit at 30–35mm — resolved 2026-09-07, the short edge grew to 2.5"-deep × 3"-tall specifically to fit both matched knobs.</span></li>
+        <li><input type="checkbox"><span>Measure the real Pi + header + WM8960 HAT + PiSugar stack height once parts arrive.<span class="fine">Not a fit risk (knobs set the 2.5" depth either way) but worth knowing before you commit to a layer count.</span></span></li>
       </ul>
     </div>
 
     <div style="margin-bottom:22px;">
       <h3>Cavity &amp; panel</h3>
       <ul class="checklist">
-        <li><input type="checkbox"><span>Interior dimensions confirmed: 5"W × 2¾"H (pending the knob question above) × 1¾"D.</span></li>
+        <li><input type="checkbox" checked disabled><span>Interior dimensions: 6"W × 3"H × 2.5"D (resized 2026-09-07).</span></li>
         <li><input type="checkbox"><span>Decal/acrylic window registration matches the screen's actual active area exactly.<span class="fine">Confirm exact position before cutting — this is a tight-registration cut, not a rough one.</span></span></li>
         <li><input type="checkbox"><span>Speaker zone left as bare wood with drilled/punched grille holes — not covered by the decal or acrylic.</span></li>
       </ul>
@@ -153,7 +153,7 @@
     <div style="margin-bottom:0;">
       <h3>Before ordering the last few parts</h3>
       <ul class="checklist">
-        <li><input type="checkbox"><span>Confirm PiSugar 3 Plus USB-C port placement.<span class="fine">If it doesn't face down, the fallback is a short USB-C extension to a panel-mount jack.</span></span></li>
+        <li><input type="checkbox"><span>Confirm the PiSugar S's actual charging port type and placement — not yet checked against the specific unit ordered.<span class="fine">If it doesn't face down, the fallback is a short extension to a panel-mount jack.</span></span></li>
         <li><input type="checkbox"><span>Confirm speaker mounting hardware — screw holes vs. adhesive, wire leads vs. terminals.</span></li>
         <li><input type="checkbox"><span>Always prototype before cutting the enclosure for real.</span></li>
       </ul>

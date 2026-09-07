@@ -23,7 +23,7 @@ Moved into its own project on 2026-07-15 — previously developed inside the Lef
 | **Battery** | None | PiSugar 3 Plus | PiSugar 3 Plus | **PiSugar 3 Plus 5000mAh** | None | PiJuice + LiPo |
 | **Power** | Wall | Battery + USB-C | Battery + USB-C | Battery + USB-C | Wall | Battery + Wall |
 | **Enclosure shape** | Landscape | Portrait/puck | Portrait | **Landscape — field radio form, solid carved wood** | Landscape | Landscape |
-| **Footprint** | ~220×80×30mm | ~80×65×35mm | ~80×65×35mm | ~136×79×54mm (outer blank) | ~220×80×30mm | ~200×70×35mm |
+| **Footprint** | ~220×80×30mm | ~80×65×35mm | ~80×65×35mm | ~162×86×73mm (outer blank) | ~220×80×30mm | ~200×70×35mm |
 | **Soldering required** | No | No | No | **No** | No | No |
 | **Best for** | Desk/shelf | Bedside, kitchen | Richer audio chain | **Deck, travel, work, earphones** | Receiver pairing | Statement object |
 
@@ -238,7 +238,7 @@ A single flat list mixing favorited content from both apps (no app-selection ste
 
 **Also open:** what happens *inside* BT SELECTOR / AUDIO SETTINGS once you've clicked into it — which encoder scrolls paired devices, how you connect, how you back out — isn't defined yet. This destination is now understood to be one branch of a broader system selector — see **Platform — App Selector & Future Apps** below.
 
-**Also open:** the two knobs may not both fit the short edge at their originally-planned 30–35mm size — that edge is 1¾" deep × 2¾" tall, tight for two knobs that size side by side. Either the volume knob is smaller than the browse knob, or the enclosure height grows slightly. Not yet decided.
+**Resolved 2026-09-07:** the short edge grew to 2.5" deep × 3" tall specifically to fit two matched 30–35mm knobs side by side without shrinking either one.
 
 ### Display — Waveshare 1.69" Cabled Module (WhisPlay Dropped)
 
@@ -268,9 +268,9 @@ With WhisPlay dropped, the dual microphones it would have provided for free are 
 | 2 | Waveshare WM8960 Audio HAT | Audio codec only — stacks normally, position doesn't matter | ~$15 | waveshare.com (confirm exact product page) |
 | 3 | Waveshare 1.69" LCD Display Module | Screen — cabled (20cm GH1.25 8-pin), mounted independently at the front panel | ~$15 | waveshare.com/1.69inch-lcd-module.htm |
 | 4 | PiSugar 3 Plus 5000mAh | Battery (back contact, no GPIO conflict) | $50 | pisugar.com |
-| 5 | 2" sq. full-range speaker, 8Ω 3W (1pc, mono) | External speaker, wired to WM8960 HAT's audio output | ~$3 | Amazon (a.co/d/07hyu3he) |
+| 5 | Speaker driver, mono — **evaluating 2" sq. vs. Dayton Audio PC83-8 3" (both ordered, leaning 3")** | External speaker, wired to WM8960 HAT's audio output | ~$3–15 | Amazon |
 | 6 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
-| 7 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
+| 7 | **ABS plastic knobs ×2, 6mm D-shaft (ordered 2026-09-06)** — material changed from originally-speced machined aluminum, a deliberate choice, not yet reconciled with the rest of the design language | Edge-mounted; diameter not yet confirmed against the 30–35mm target | ~$18 | Amazon (MECCANIXITY) |
 | 8 | Panel-mount momentary button (optional) | No onboard button to piggyback on anymore (WhisPlay dropped) — a plain free-pin assignment like the encoders, not a parallel-wire trick | $3–5 | Amazon |
 | 9 | GPIO hammer header (standard height, no-solder) | No special height requirement now that the screen isn't stacked — a plain standard header for the WM8960 HAT + encoder/display wiring | $6 | Adafruit #3662 |
 | 10 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
@@ -312,7 +312,9 @@ Button (optional) → jumper wire  → any free GPIO pin (+ GND) — no longer
 | AirPods | Bluetooth A2DP | Wireless earphones |
 | BT speaker | Bluetooth A2DP | Marshall Willen, Tribit, etc. |
 
-### Enclosure — Solid Wood, Layered Construction
+### Enclosure — Solid Wood, Layered Construction — **UNDER RECONSIDERATION (2026-09-07)**
+
+**The material and fabrication method below are no longer settled.** A more traditional built-box method, and a different material than walnut, are both under active consideration — not yet laid out enough to spec or replace the section below. Everything that follows (the layered-carving method, the decal-behind-acrylic screen window, the speaker/knob placement drawing) assumes the walnut approach and may not survive this reconsideration. Kept below as the last fully-specified version, not as the current plan. See Open Questions.
 
 Not a purchased extrusion box, and not a solid block hollowed freehand — that's a real skill (closer to router-table or CNC work) and not the right first fabrication project for someone inexperienced with these tools. Instead: **build the cavity from several thinner layers of walnut**, each with a shape cut from its middle, stacked and glued to the target depth, capped front and back. A Sonicrafter-style oscillating multi-tool's plunge-cut blade is well suited to cutting each layer's internal opening — a controllable, straight-line task, not freehand sculpting. A Dremel becomes a detail tool at that point (edge cleanup, the screen window, speaker grille holes), not the primary material-removal tool. A grinder handles rougher shaping/sanding of the outer profile. **Practice the layer-cutting technique on scrap pine or plywood before cutting the actual walnut** — mistakes on a test layer are cheap, mistakes on the final material aren't, especially with both money and time scarce right now.
 
@@ -336,12 +338,12 @@ FRONT FACE                            SHORT EDGE (right)
 └────────────────┴────────────┘
 ```
 
-**Cavity dimensions (interior):**
-- **Width:** 5"
-- **Height:** 2¾" — under review; may need to grow if both knobs stay matched size (see Interaction Model open item above)
-- **Depth:** 1¾" — driven by the edge-mounted knobs needing clearance margin on that face, *not* by the electronics stack (~1.5" estimated) or the speaker (0.98", now the shallowest single part)
+**Cavity dimensions (interior):** Resized 2026-09-07 — 6"W × 3"H × 2.5"D, up from 5" × 2¾" × 1¾".
+- **Width:** 6" — generous headroom past what mono + the 1.69" display need; not fixing an active blocker, just room to revisit a bigger screen later without a fight
+- **Height:** 3" — resolves the two-knob edge-fit question below: matched 30–35mm knobs side by side didn't comfortably fit 2¾", now they do
+- **Depth:** 2.5" — resolves the 3" speaker depth-block: real driver depth (Dayton Audio PC83-8 at 50mm, Shutao 3" at 52mm) exceeded the old 44.5mm interior depth; 63.5mm now clears either with margin. Still mono 2" as speced, but the 3" option is no longer physically ruled out if reconsidered
 
-**Outer blank to source:** ~5⅜" × 3⅛" × 2⅛" (adds ~3/16" wall thickness; only the front opens, back stays solid) — pending the height question above
+**Outer blank to source:** ~6⅜" × 3⅜" × 2⅞" (adds ~3/16" wall thickness per side; only the front opens, back stays solid)
 
 A tube/cylinder shape was considered and dropped in favor of this carved-block approach. E-ink was also considered and dropped — see Display above.
 
@@ -573,18 +575,23 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [x] Hammer header vs. PiSugar back-contact physical compatibility question → still technically relevant (PiSugar's pogo-pin contacts don't care what stacks on the header), but no longer screen-position-critical since the screen isn't stacked
 - [x] Possible physical power switch on WhisPlay's board → moot, WhisPlay is dropped; device now needs its own power-switch answer, see new item below
 
-*Still open:*
+*Still open — active reconsideration, 2026-09-07 (bigger than the fit-checklist items below, these touch what the object actually is):*
+- [ ] **Enclosure material and fabrication method unsettled** — a more traditional built-box method and a different material than walnut are both under consideration, not yet laid out enough to spec
+- [ ] **Speaker driver size, still evaluating** — 2" sq. vs. Dayton Audio PC83-8 3" (both ordered), leaning 3" now that the 2026-09-07 depth increase clears it
+- [ ] **Knob material changed to ABS** (ordered 2026-09-06), not yet reconciled with the aluminum/brushed-metal character the rest of the design language assumes
+
+*Still open — fit and hardware detail:*
 - [x] Encoder GPIO confirmed free: board pins 29/31/32 (BCM 5/6/12), and 33/36/37 for the second encoder
 - [x] Waveshare 1.69" LCD Module confirmed to be the same panel/chip WhisPlay used (240×280, ST7789V2) — from Waveshare's own product page
 - [x] WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — matches the guessed I²C/I²S pattern exactly
 - [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it
 - [ ] Hammer header vs. PiSugar back-contact — still unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
-- [ ] Measure actual stack height before carving the cavity — not a fit risk either way, cavity depth is set by the knobs (1¾"), real margin regardless
+- [ ] Measure actual stack height before carving the cavity — not a fit risk either way, cavity depth is set by the knobs (2.5" as of 2026-09-07), real margin regardless
 - [ ] **Device needs an actual power on/off answer** — nothing in this doc addresses it. Software-only (always-on, sleeps when idle) vs. a real physical switch, not decided
 - [ ] Confirm PiSugar 3 Plus USB-C port placement before finalizing the bottom charging-port hole. If it doesn't face down, planned fix is a short USB-C extension cable to a panel-mount jack
 - [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — verify before ordering
-- [ ] Two-knob edge fit — matched 30–35mm sizes vs. smaller volume knob vs. taller enclosure, not decided
+- [x] Two-knob edge fit — resolved 2026-09-07 by growing the enclosure to 2.5"D × 3"H, fits both matched 30–35mm knobs
 - [ ] BT speaker pairing/selection UX inside the volume encoder's click — which encoder navigates, how to connect, how to back out
 - [ ] Add-to-favorites has no gesture on the device either — likely browser-only, not confirmed
 - [ ] Whether Now Playing shows spectrum bars or static text only (callsign/frequency) — not decided

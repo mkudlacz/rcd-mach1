@@ -27,21 +27,31 @@
   <p class="dek">What's actually still unresolved, pulled straight from the build doc. Struck-through items are resolved and kept for history, not live concerns.</p>
 
   <section>
+    <h2>Active reconsideration (2026-09-07)</h2>
+    <p class="section-note" style="margin-top:-8px;">The biggest open items right now — bigger than fit checklists, these touch what the object actually is.</p>
+    <ul class="oq">
+      <li><span class="dot"></span><b>Enclosure material and fabrication method are unsettled.</b> The carved-solid-walnut approach documented elsewhere on this site is not confirmed. A more traditional built-box method, and a different material, are both under consideration — not yet laid out enough to spec. Everything downstream (layered-carving steps, decal-behind-acrylic window, speaker/knob placement) assumes the walnut approach and may not survive this.</li>
+      <li><span class="dot"></span><b>Speaker driver size, still evaluating.</b> Both a 2" square driver and a Dayton Audio PC83-8 (3", real spec sheet, 30W RMS) are in hand. Leaning 3" — it now fits thanks to the 2026-09-07 depth increase to 2.5". Not finalized.</li>
+      <li><span class="dot"></span><b>Knobs ordered are ABS plastic, not machined aluminum</b> — a deliberate choice ("they spoke to me"), not an oversight. Not yet reconciled with the rest of the design language, which was built around a brushed-metal/aluminum character. May end up pointing toward the traditional-box direction above rather than against it.</li>
+    </ul>
+  </section>
+
+  <section>
     <h2>Hardware — before you order or cut</h2>
     <ul class="oq">
       <li class="resolved"><span class="dot"></span>Encoder GPIO confirmed free: board pins 29/31/32 and 33/36/37</li>
       <li class="resolved"><span class="dot"></span>Waveshare 1.69" LCD Module confirmed same panel/chip as WhisPlay used (240×280, ST7789V2)</li>
       <li class="resolved"><span class="dot"></span>WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its own device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — I²C on GPIO2/3, I²S on GPIO18/19/20/21, matching the earlier WhisPlay-pattern guess exactly. Only the display's pins remain proposed, not confirmed</li>
       <li class="resolved"><span class="dot"></span>Two speakers never actually fit the front face — two 2" drivers plus the display needed more width than the 5" face has. Resolved 2026-09-06 by going mono, one driver — also a better match to the CCrane reference than stereo was</li>
-      <li class="resolved"><span class="dot"></span>A 3" speaker was considered as an alternative to going mono at 2" — dropped 2026-09-06: real driver depth runs 47–52mm (checked against Dayton Audio PC83-8 and Shutao spec sheets), exceeding the cavity's full 44.5mm (1¾") interior depth on its own</li>
-      <li><span class="dot"></span>PiSugar 3 Plus vs. S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it</li>
+      <li class="resolved"><span class="dot"></span>A 3" speaker was considered as an alternative to going mono at 2" — dropped 2026-09-06: real driver depth runs 47–52mm (checked against Dayton Audio PC83-8 and Shutao spec sheets), exceeding the cavity's old 44.5mm (1¾") interior depth on its own. Note: the enclosure grew to 2.5" (63.5mm) depth on 2026-09-07, which would now clear it — still mono 2" as speced, not revisited</li>
+      <li class="resolved"><span class="dot"></span>Two-knob edge fit — resolved 2026-09-07 by growing the enclosure to 2.5"D × 3"H, fits both matched 30–35mm knobs without shrinking either</li>
+      <li class="resolved"><span class="dot"></span>PiSugar 3 Plus vs. S Plus — moot as of 2026-09-06: neither fits the Pi Zero form factor. PiSugar S, 1200mAh, ordered instead</li>
       <li><span class="dot"></span>Hammer header vs. PiSugar back-contact — unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat</li>
       <li><span class="dot"></span>PulseAudio FFT latency must stay &lt;50ms on the Zero 2W for a responsive spectrum display, if spectrum bars are kept</li>
       <li><span class="dot"></span>Measure the actual stack height before carving the cavity — not a fit risk either way, depth is set by the knobs, but worth knowing</li>
       <li><span class="dot"></span><b>Device needs an actual power on/off answer</b> — software-only (always-on, sleeps when idle) vs. a real physical switch, not decided</li>
-      <li><span class="dot"></span>Confirm PiSugar 3 Plus USB-C port placement before finalizing the bottom charging-port hole</li>
+      <li><span class="dot"></span>Confirm the PiSugar S's actual charging port type and placement before finalizing the bottom charging-port hole — not yet checked against the specific unit ordered</li>
       <li><span class="dot"></span>Speaker mounting hardware — screw holes vs. adhesive, wire leads vs. terminals — unconfirmed</li>
-      <li><span class="dot"></span>Two-knob edge fit — matched 30–35mm sizes vs. a smaller volume knob vs. a taller enclosure, not decided</li>
       <li><span class="dot"></span>BT speaker pairing/selection UX inside the Volume encoder's click — which encoder navigates, how to connect, how to back out</li>
       <li><span class="dot"></span>No dedicated "add to favorites" gesture on the device — likely browser-only, not confirmed</li>
       <li><span class="dot"></span>Whether Now Playing shows spectrum bars or static text only (callsign/frequency) — not decided</li>
@@ -89,7 +99,7 @@
   </section>
 
   <footer class="pagefoot">
-    <span class="dot">●</span> Pulled from the main build doc's Open Questions section · last design update 2026-07-18
+    <span class="dot">●</span> Pulled from the main build doc's Open Questions section · last updated 2026-09-07
   </footer>
 </div>
 
