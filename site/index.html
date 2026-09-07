@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mach 1 — Mk.2C Build Site</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<nav class="sitenav">
+  <a class="brand" href="index.html">MACH 1 <span>· MK.2C</span></a>
+  <div class="navlinks">
+    <a href="index.html" class="current">Home</a>
+    <a href="spec-sheet.html">Spec</a>
+    <a href="pinout-map.html">Pinout</a>
+    <a href="component-templates.html">Templates</a>
+    <a href="shopping-list.html">Shopping List</a>
+    <a href="open-questions.html">Open Questions</a>
+  </div>
+</nav>
+
+<div class="page wide">
+  <p class="eyebrow">Mach 1 — Hardware Platform</p>
+  <h1>Mk.2C Field Radio — Build Site</h1>
+  <p class="dek">Everything the canonical Mk.2C build currently commits to, split into pages instead of one long document. Start here, or jump straight to what you need.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Est. cost</div><div class="stat-value">$200–225</div></div>
+    <div class="stat"><div class="stat-label">Footprint</div><div class="stat-value">5⅜×3⅛×2⅛"</div></div>
+    <div class="stat"><div class="stat-label">Runtime</div><div class="stat-value">~8–10 hrs</div></div>
+    <div class="stat"><div class="stat-label">Status</div><div class="stat-value">Not ordered</div></div>
+  </div>
+
+  <section>
+    <h2>Pages</h2>
+    <p class="section-note">Same underlying facts as the main build doc, laid out by what you're trying to do — read the shape of the thing, wire it, cut it, buy it, or see what's still unresolved.</p>
+    <div class="cardgrid">
+      <a class="card" href="spec-sheet.html">
+        <div class="card-eyebrow">Overview</div>
+        <h3>Feature Spec</h3>
+        <p>The build in one page — display, audio, controls, power, enclosure, platform — plus a scale diagram of the front face and control edge.</p>
+      </a>
+      <a class="card" href="pinout-map.html">
+        <div class="card-eyebrow">Wiring</div>
+        <h3>Pinout Map</h3>
+        <p>All 40 GPIO pins, color-coded confirmed vs. proposed. The WM8960 HAT and display pins are guesses until checked against real docs.</p>
+      </a>
+      <a class="card" href="component-templates.html">
+        <div class="card-eyebrow">Fabrication</div>
+        <h3>Component Templates</h3>
+        <p>Actual-size footprints for the stack and speaker, a print-scale ruler, and a verification checklist for the carved-walnut enclosure method.</p>
+      </a>
+      <a class="card" href="shopping-list.html">
+        <div class="card-eyebrow">Procurement</div>
+        <h3>Shopping List</h3>
+        <p>Every part, where it comes from, and — since it matters here — how it actually connects: press-fit, pogo pin, JST, or still unverified.</p>
+      </a>
+      <a class="card" href="open-questions.html">
+        <div class="card-eyebrow">Status</div>
+        <h3>Open Questions</h3>
+        <p>What's actually still unresolved before you order or cut, hardware and platform software both, pulled straight from the build doc.</p>
+      </a>
+      <a class="card" href="../README.md">
+        <div class="card-eyebrow">Reference</div>
+        <h3>Full Build Doc</h3>
+        <p>README.md — the complete prose history: every build variant, every option considered and dropped, the whole platform argument.</p>
+      </a>
+    </div>
+  </section>
+
+  <footer class="pagefoot">
+    <span class="dot">●</span> Mk.2C — canonical build, not yet ordered · last design update 2026-07-18
+  </footer>
+</div>
+
+</body>
+</html>

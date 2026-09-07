@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mk.2C Shopping List</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<nav class="sitenav">
+  <a class="brand" href="index.html">MACH 1 <span>· MK.2C</span></a>
+  <div class="navlinks">
+    <a href="index.html">Home</a>
+    <a href="spec-sheet.html">Spec</a>
+    <a href="pinout-map.html">Pinout</a>
+    <a href="component-templates.html">Templates</a>
+    <a href="shopping-list.html" class="current">Shopping List</a>
+    <a href="open-questions.html">Open Questions</a>
+  </div>
+</nav>
+
+<div class="page wide">
+  <p class="eyebrow">Mach 1 — Mk.2C</p>
+  <h1>Shopping List</h1>
+  <p class="dek">Every part, where it comes from, and how it actually connects — since "no soldering required" is a real design constraint here, not just a nice-to-have.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Total</div><div class="stat-value">~$200–225</div></div>
+    <div class="stat"><div class="stat-label">Line items</div><div class="stat-value">17</div></div>
+    <div class="stat"><div class="stat-label">Unverified connectors</div><div class="stat-value">2</div></div>
+  </div>
+
+  <section>
+    <h2>Compute &amp; audio</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
+      <tbody>
+        <tr><td>Raspberry Pi Zero 2W (bare board, no header)</td><td>raspberrypi.com</td><td class="num">$15</td><td>—</td></tr>
+        <tr><td>GPIO hammer header, standard height</td><td>Adafruit #3662</td><td class="num">$6</td><td><span class="tag good">Press-fit</span> — tapped in with a hammer, no iron. This is what makes the bare Zero board solder-free.</td></tr>
+        <tr><td>Waveshare WM8960 Audio HAT</td><td>waveshare.com</td><td class="num">~$15</td><td>Stacks straight onto the hammer header</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Display</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
+      <tbody>
+        <tr><td>Waveshare 1.69" LCD Display Module</td><td>waveshare.com/1.69inch-lcd-module.htm</td><td class="num">~$15</td><td><span class="tag warn">Unverified</span> — 20cm GH1.25 8-pin cable to GPIO; whether the far end is Dupont pins or bare wire hasn't been confirmed. Check Waveshare's wiki cable photo before ordering.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Power</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
+      <tbody>
+        <tr><td>PiSugar 3 Plus 5000mAh</td><td>pisugar.com</td><td class="num">$50</td><td><span class="tag good">Pogo pins</span> — back-contact, no GPIO, no solder</td></tr>
+        <tr><td>USB-C wall adapter, 5V/3A</td><td>Amazon</td><td class="num">$8</td><td>—</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Controls</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
+      <tbody>
+        <tr><td>KY-040 rotary encoder ×2</td><td>Amazon</td><td class="num">$10</td><td><span class="tag good">Pre-soldered header</span> on the module → female-to-female jumpers</td></tr>
+        <tr><td>Machined aluminum knobs ×2, 6mm D-shaft</td><td>Amazon / Rean</td><td class="num">$20–30</td><td><span class="tag good">Mechanical</span> press-fit onto D-shaft</td></tr>
+        <tr><td>Panel-mount momentary button (optional)</td><td>Amazon</td><td class="num">$3–5</td><td><span class="tag warn">Unverified</span> — confirm screw-terminal or pigtail, not solder-tab</td></tr>
+        <tr><td>Female-to-female jumper wires</td><td>Amazon</td><td class="num">$8</td><td>—</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Speaker</h2>
+    <p class="section-note" style="margin-top:-8px;">Mono, one driver — resolved 2026-09-06. Stereo never actually fit: two 2" drivers plus the display needed more width than the 5" front face has. Going mono also matches the CCrane reference more closely than stereo did.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
+      <tbody>
+        <tr><td>2" sq. full-range speaker, 8Ω 3W (1pc, mono)</td><td>Amazon (a.co/d/07hyu3he)</td><td class="num">~$3</td><td><span class="tag warn">Unverified</span> — HAT side is PH2.0 JST; whether this speaker ships with a matching pigtail or bare leads isn't confirmed.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Build materials</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th></tr></thead>
+      <tbody>
+        <tr><td>Solid walnut block</td><td>Local hardwood supplier</td><td class="num">$15–25</td></tr>
+        <tr><td>Acrylic sheet, cut to size</td><td>Amazon / hardware store</td><td class="num">$5–10</td></tr>
+        <tr><td>Silver decal/vinyl, windowed over the screen</td><td>Amazon / sign shop</td><td class="num">$5</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Consumables &amp; misc</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th></tr></thead>
+      <tbody>
+        <tr><td>MicroSD 32GB (Samsung Endurance)</td><td>Amazon</td><td class="num">$8</td></tr>
+        <tr><td>MicroSD USB reader</td><td>Amazon</td><td class="num">$8</td></tr>
+        <tr><td>Standoffs, screws</td><td>Amazon</td><td class="num">$10</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="2">Total</td><td class="num">~$200–225</td></tr></tfoot>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>The two real gaps in "no soldering required"</h2>
+    <p class="section-note" style="margin-top:-8px;">Both are five-minute checks against the product pages before ordering, not blockers.</p>
+    <ul class="checklist">
+      <li><input type="checkbox"><span><b>Display cable termination.</b> If Waveshare's GH1.25 cable ends in bare wire rather than Dupont sockets, connecting it means soldering or sourcing a GH1.25-to-Dupont adapter.</span></li>
+      <li><input type="checkbox"><span><b>Speaker leads.</b> If the 2" driver doesn't come with a JST PH2.0 pigtail attached, that's a solder or crimp job to mate with the HAT's terminal.</span></li>
+    </ul>
+  </section>
+
+  <footer class="pagefoot">
+    <span class="dot">●</span> Prices are estimates from the main build doc, not live quotes — confirm before checkout
+  </footer>
+</div>
+
+</body>
+</html>

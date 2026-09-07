@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mk.2C Open Questions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<nav class="sitenav">
+  <a class="brand" href="index.html">MACH 1 <span>· MK.2C</span></a>
+  <div class="navlinks">
+    <a href="index.html">Home</a>
+    <a href="spec-sheet.html">Spec</a>
+    <a href="pinout-map.html">Pinout</a>
+    <a href="component-templates.html">Templates</a>
+    <a href="shopping-list.html">Shopping List</a>
+    <a href="open-questions.html" class="current">Open Questions</a>
+  </div>
+</nav>
+
+<div class="page">
+  <p class="eyebrow">Mach 1 — Mk.2C</p>
+  <h1>Open Questions</h1>
+  <p class="dek">What's actually still unresolved, pulled straight from the build doc. Struck-through items are resolved and kept for history, not live concerns.</p>
+
+  <section>
+    <h2>Hardware — before you order or cut</h2>
+    <ul class="oq">
+      <li class="resolved"><span class="dot"></span>Encoder GPIO confirmed free: board pins 29/31/32 and 33/36/37</li>
+      <li class="resolved"><span class="dot"></span>Waveshare 1.69" LCD Module confirmed same panel/chip as WhisPlay used (240×280, ST7789V2)</li>
+      <li class="resolved"><span class="dot"></span>WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its own device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — I²C on GPIO2/3, I²S on GPIO18/19/20/21, matching the earlier WhisPlay-pattern guess exactly. Only the display's pins remain proposed, not confirmed</li>
+      <li class="resolved"><span class="dot"></span>Two speakers never actually fit the front face — two 2" drivers plus the display needed more width than the 5" face has. Resolved 2026-09-06 by going mono, one driver — also a better match to the CCrane reference than stereo was</li>
+      <li class="resolved"><span class="dot"></span>A 3" speaker was considered as an alternative to going mono at 2" — dropped 2026-09-06: real driver depth runs 47–52mm (checked against Dayton Audio PC83-8 and Shutao spec sheets), exceeding the cavity's full 44.5mm (1¾") interior depth on its own</li>
+      <li><span class="dot"></span>PiSugar 3 Plus vs. S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it</li>
+      <li><span class="dot"></span>Hammer header vs. PiSugar back-contact — unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat</li>
+      <li><span class="dot"></span>PulseAudio FFT latency must stay &lt;50ms on the Zero 2W for a responsive spectrum display, if spectrum bars are kept</li>
+      <li><span class="dot"></span>Measure the actual stack height before carving the cavity — not a fit risk either way, depth is set by the knobs, but worth knowing</li>
+      <li><span class="dot"></span><b>Device needs an actual power on/off answer</b> — software-only (always-on, sleeps when idle) vs. a real physical switch, not decided</li>
+      <li><span class="dot"></span>Confirm PiSugar 3 Plus USB-C port placement before finalizing the bottom charging-port hole</li>
+      <li><span class="dot"></span>Speaker mounting hardware — screw holes vs. adhesive, wire leads vs. terminals — unconfirmed</li>
+      <li><span class="dot"></span>Two-knob edge fit — matched 30–35mm sizes vs. a smaller volume knob vs. a taller enclosure, not decided</li>
+      <li><span class="dot"></span>BT speaker pairing/selection UX inside the Volume encoder's click — which encoder navigates, how to connect, how to back out</li>
+      <li><span class="dot"></span>No dedicated "add to favorites" gesture on the device — likely browser-only, not confirmed</li>
+      <li><span class="dot"></span>Whether Now Playing shows spectrum bars or static text only (callsign/frequency) — not decided</li>
+      <li><span class="dot"></span>Decal/acrylic window registration — needs to align precisely with the screen's actual active area</li>
+      <li><span class="dot"></span>Station DB needs a fetchable JSON export on the Left of the Dial app side for WiFi sync</li>
+      <li><span class="dot"></span>On-device favorites persistence format (local JSON file) — implementation TBD</li>
+      <li><span class="dot"></span>Display active screen area (~28×33mm) is computed, not published — confirm against real hardware once it arrives</li>
+      <li><span class="dot"></span>Voice control — pursue or not; now needs a separate mic module too, since WhisPlay's mics went with it</li>
+      <li><span class="dot"></span>Always prototype before cutting the enclosure</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Resolved by dropping WhisPlay (2026-07-18)</h2>
+    <p class="section-note" style="margin-top:-8px;">Kept as history, not live concerns.</p>
+    <ul class="oq">
+      <li class="resolved"><span class="dot"></span>Header-behind-screen coupling, confirmed from real board photos — resolved by decoupling the screen from the header entirely (cabled display)</li>
+      <li class="resolved"><span class="dot"></span>Hammer header vs. PiSugar physical compatibility — still technically relevant, but no longer screen-position-critical</li>
+      <li class="resolved"><span class="dot"></span>Possible physical power switch on WhisPlay's board — moot; the device now needs its own power-switch answer (see above)</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Platform — shared shell &amp; future apps</h2>
+    <ul class="oq">
+      <li><span class="dot"></span>Trigger gesture for the System Selector — short click or long-press of the Volume encoder — not decided</li>
+      <li><span class="dot"></span>Does audio keep playing while the System Selector or an app's Browse list is open, or does opening it pause playback?</li>
+      <li><span class="dot"></span>Does switching apps stop the previous app's playback outright, or is there a "still playing, tap to return" state? Leaning stop-on-switch, not confirmed</li>
+      <li><span class="dot"></span>Does each app remember its own last position independently when you switch away and back? Proposed yes, not confirmed</li>
+      <li><span class="dot"></span><b>Browse at 2,500 items</b> — de-risked by Remote Rich Control (a phone/computer as the real depth answer), not fully solved. Exact on-device subset still undecided</li>
+      <li class="resolved"><span class="dot"></span>Queue-vs-stream shell conflict — resolved conceptually: queue-based apps use classic-iPod "play through the collection" behavior, no persistent on-device queue management needed</li>
+      <li><span class="dot"></span>Browse-encoder turn during Now Playing as track-skip for queue-based apps — proposed, not confirmed</li>
+      <li><span class="dot"></span>What happens when a queue reaches its end — stop and return to Select Mode, loop, or idle in Now Playing?</li>
+      <li><span class="dot"></span>The "My Radio" browser panel now needs to expose playback state and accept play-now/play-next/add-to-queue, not just sync favorites — a real scope increase not yet reflected in Left of the Dial's own backlog</li>
+      <li><span class="dot"></span><b>Is the device software actually a shared shell with pluggable per-app modules, or is that too ambitious for a v1 build?</b> A real architecture commitment, not decided</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Mk.1 backlog (not active)</h2>
+    <ul class="oq">
+      <li><span class="dot"></span>PCM5102 I2S DAC board GPIO passthrough when stacking</li>
+      <li><span class="dot"></span>AK2515 exact board dimensions for face cutout</li>
+    </ul>
+  </section>
+
+  <footer class="pagefoot">
+    <span class="dot">●</span> Pulled from the main build doc's Open Questions section · last design update 2026-07-18
+  </footer>
+</div>
+
+</body>
+</html>

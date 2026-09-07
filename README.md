@@ -187,7 +187,7 @@ The one to build. **No soldering required.** External speaker via PH2.0 JST, Blu
 
 **No 3.5mm jack in v1.** Bluetooth covers AirPods and wireless earphones. 3.5mm can be added in a future revision with help.
 
-**AirPlay / HomeKit note:** AirPods pair directly via standard Bluetooth A2DP — works great. HomeKit audio is not supported (requires Apple MFi certification). AirPlay 2 sending is not available on Pi.
+**AirPlay / HomeKit note:** AirPods pair directly via standard Bluetooth A2DP — works great. HomeKit audio is not supported (requires Apple MFi certification). Official/licensed AirPlay 2 sending is not available on Pi — but reverse-engineered sending to a HomePod has been demonstrated (BabelPod, owntone-server). Researched and parked, not pursued — see `airplay-homekit-backlog.md` for what was found and why it's on hold.
 
 ### Interaction Model
 
@@ -268,7 +268,7 @@ With WhisPlay dropped, the dual microphones it would have provided for free are 
 | 2 | Waveshare WM8960 Audio HAT | Audio codec only — stacks normally, position doesn't matter | ~$15 | waveshare.com (confirm exact product page) |
 | 3 | Waveshare 1.69" LCD Display Module | Screen — cabled (20cm GH1.25 8-pin), mounted independently at the front panel | ~$15 | waveshare.com/1.69inch-lcd-module.htm |
 | 4 | PiSugar 3 Plus 5000mAh | Battery (back contact, no GPIO conflict) | $50 | pisugar.com |
-| 5 | 2" sq. full-range speaker, 8Ω 3W (2pcs) | External speaker, wired to WM8960 HAT's audio output | ~$5 | Amazon (a.co/d/07hyu3he) |
+| 5 | 2" sq. full-range speaker, 8Ω 3W (1pc, mono) | External speaker, wired to WM8960 HAT's audio output | ~$3 | Amazon (a.co/d/07hyu3he) |
 | 6 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
 | 7 | Machined aluminum knobs ×2, 6mm D-shaft | Edge-mounted; sizes (matched 30–35mm vs. browse-primary + smaller volume) not yet decided | $20–30 | Amazon or Rean |
 | 8 | Panel-mount momentary button (optional) | No onboard button to piggyback on anymore (WhisPlay dropped) — a plain free-pin assignment like the encoders, not a parallel-wire trick | $3–5 | Amazon |
@@ -345,18 +345,18 @@ FRONT FACE                            SHORT EDGE (right)
 
 A tube/cylinder shape was considered and dropped in favor of this carved-block approach. E-ink was also considered and dropped — see Display above.
 
-### Pin Map — Proposed, Partly Unverified
+### Pin Map — Mostly Confirmed
 
-WhisPlay's fixed 18-pin claim no longer applies — dropping it frees significantly more of the header than before. This table is **not** as solid as the old WhisPlay-era one: encoder pins are confirmed the same way as before, but the WM8960 HAT's actual pin usage is still unverified, and the display's pins below are a reasonable proposal, not something pulled from a source file the way WhisPlay's was.
+WhisPlay's fixed 18-pin claim no longer applies — dropping it frees significantly more of the header than before. Encoder pins and the WM8960 HAT's pins are both confirmed against real source (the HAT's actual device tree overlay, `wm8960-soundcard.dts` from waveshareteam/WM8960-Audio-HAT on GitHub, checked 2026-09-06 — I²C on GPIO2/3, I²S on GPIO18/19/20/21, matching the pattern originally guessed from WhisPlay's convention). Only the display's pins below remain a reasonable proposal, not something pulled from a source file.
 
 | Pin | BCM | Claimed by | | Pin | BCM | Claimed by |
 |-----|-----|-----------|---|-----|-----|-----------|
 | 1 | 3.3V | Power — encoder VCC tie-in | | 2 | 5V | unused (PiSugar powers the Pi via back-contact pogo pins) |
-| 3 | GPIO2 | **WM8960 HAT — likely I²C control (unverified, TBD)** | | 4 | 5V | unused |
-| 5 | GPIO3 | **WM8960 HAT — likely I²C control (unverified, TBD)** | | 6 | GND | free |
+| 3 | GPIO2 | WM8960 HAT — I²C control (confirmed) | | 4 | 5V | unused |
+| 5 | GPIO3 | WM8960 HAT — I²C control (confirmed) | | 6 | GND | free |
 | 7 | GPIO4 | free | | 8 | GPIO14 (TXD) | free — UART, keep in reserve (serial console debug) |
 | 9 | GND | free | | 10 | GPIO15 (RXD) | free — UART, keep in reserve |
-| 11 | GPIO17 | free — no onboard button to piggyback on anymore; available for the optional button | | 12 | GPIO18 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
+| 11 | GPIO17 | free — no onboard button to piggyback on anymore; available for the optional button | | 12 | GPIO18 | WM8960 HAT — I²S bit clock (confirmed) |
 | 13 | GPIO27 | proposed — display RST | | 14 | GND | free |
 | 15 | GPIO22 | proposed — display backlight | | 16 | GPIO23 | free |
 | 17 | 3.3V | Power — encoder VCC tie-in | | 18 | GPIO24 | free |
@@ -368,13 +368,13 @@ WhisPlay's fixed 18-pin claim no longer applies — dropping it frees significan
 | 29 | GPIO5 | Browse encoder — CLK | | 30 | GND | Ground — encoder GND tie-in |
 | 31 | GPIO6 | Browse encoder — DT | | 32 | GPIO12 | Browse encoder — SW (click) |
 | 33 | GPIO13 | Volume encoder — CLK | | 34 | GND | Ground — encoder GND tie-in |
-| 35 | GPIO19 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** | | 36 | GPIO16 | Volume encoder — DT |
-| 37 | GPIO26 | Volume encoder — SW (click) | | 38 | GPIO20 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
-| 39 | GND | free | | 40 | GPIO21 | **WM8960 HAT — likely I²S audio data (unverified, TBD)** |
+| 35 | GPIO19 | WM8960 HAT — I²S frame clock (confirmed) | | 36 | GPIO16 | Volume encoder — DT |
+| 37 | GPIO26 | Volume encoder — SW (click) | | 38 | GPIO20 | WM8960 HAT — I²S data in (confirmed) |
+| 39 | GND | free | | 40 | GPIO21 | WM8960 HAT — I²S data out (confirmed) |
 
 **Real headroom increase from dropping WhisPlay:** roughly a dozen pins that were locked up in unused RGB LED, onboard button, and other WhisPlay-specific functions are now genuinely free — including pin 11/GPIO17 for the optional button, no longer dependent on piggybacking off an onboard switch that doesn't exist anymore.
 
-**Still open:** confirm the WM8960 HAT's actual pin usage against its real documentation before finalizing the display pin proposal above — if it doesn't follow the same I²C/I²S convention guessed here, the display assignment may need to shift.
+**Resolved 2026-09-06:** WM8960 HAT pin usage confirmed against its device tree overlay — it does follow the guessed I²C/I²S convention, so the display pin proposal above stands unchanged. Still open: the display pins themselves remain a proposal, not confirmed the same way.
 
 ---
 
@@ -576,7 +576,7 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 *Still open:*
 - [x] Encoder GPIO confirmed free: board pins 29/31/32 (BCM 5/6/12), and 33/36/37 for the second encoder
 - [x] Waveshare 1.69" LCD Module confirmed to be the same panel/chip WhisPlay used (240×280, ST7789V2) — from Waveshare's own product page
-- [ ] **WM8960 HAT's actual GPIO pin usage unverified** — the pin map above guesses it follows WhisPlay's I²C/I²S pattern; confirm against real documentation before finalizing the display's proposed pins
+- [x] WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — matches the guessed I²C/I²S pattern exactly
 - [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it
 - [ ] Hammer header vs. PiSugar back-contact — still unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
@@ -614,7 +614,7 @@ Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everyth
 | KY-040 rotary encoder ×2 | Amazon | $10 |
 | Machined aluminum knobs ×2, 6mm D-shaft | Amazon "6mm D shaft aluminum knob" or Rean | $20–30 |
 | Panel-mount momentary button (optional) | Amazon | $3–5 |
-| 2" sq. full-range speaker 8Ω 3W (2pcs) | Amazon (a.co/d/07hyu3he) | ~$5 |
+| 2" sq. full-range speaker 8Ω 3W (1pc, mono) | Amazon (a.co/d/07hyu3he) | ~$3 |
 | GPIO hammer header (standard height, no-solder) | Adafruit #3662 | $6 |
 | MicroSD 32GB (Samsung Endurance) | Amazon | $8 |
 | USB-C wall adapter 5V 3A | Amazon | $8 |
@@ -647,5 +647,7 @@ Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everyth
 - Marshall Willen: marshallheadphones.com
 - Waveshare 1.28" touch LCD: pishop.us/product/1-28inch-touch-lcd/
 - Waveshare 4.2" e-ink raw display: pishop.us/product/400x300-4-2inch-e-ink-raw-display/
-- Reference photos: `Amazon.com DaierTek 1590BB stomp box enclosure.pdf`, `Amazon.com Shutao 2in speaker.pdf` — both evaluated and passed over (wrong proportions / too deep) but kept for comparison
-- `whisplay-board-front.jpg`, `whisplay-board-back.jpg` — actual PiSugar product photos, front (screen side) and back (GPIO header side). Confirmed the header runs directly behind the screen — the basis for the wire-before-stacking assembly order above
+- WM8960 HAT device tree overlay (source for the confirmed I²C/I²S pins above): github.com/waveshareteam/WM8960-Audio-HAT/blob/master/wm8960-soundcard.dts
+- Reference photos (archived): `Archive/Amazon.com DaierTek 1590BB stomp box enclosure.pdf`, `Archive/Amazon.com Shutao 2in speaker.pdf` — both evaluated and passed over (wrong proportions / too deep) but kept for comparison
+- `Archive/whisplay-board-front.jpg`, `Archive/whisplay-board-back.jpg` — actual PiSugar product photos, front (screen side) and back (GPIO header side). Confirmed the header runs directly behind the screen — the basis for the now-superseded wire-before-stacking assembly order (WhisPlay dropped 2026-07-18, see Display section above)
+- `Archive/pinout-map.html`, `Archive/component-templates.html` — WhisPlay-era pinout map and component-footprint/enclosure-hunting templates. Both keyed to the dropped WhisPlay stack (65×30mm footprint, WhisPlay's I²C/I²S/LCD pin claims) — superseded, not yet redone for Mk.2C
