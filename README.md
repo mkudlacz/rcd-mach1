@@ -16,11 +16,11 @@ Moved into its own project on 2026-07-15 — previously developed inside the Lef
 | **Display** | VFD 25×15 | 1.69" 240×280 color | 1.3" 240×240 IPS | **1.69" 240×280 color, same panel as WhisPlay used — cabled, not stacked** | VFD 25×15 | VFD 25×15 |
 | **Spectrum** | Hardware | Software FFT | Software FFT | **Undecided — Now Playing may be static text only** | Hardware | Hardware |
 | **Audio out** | Bluetooth | BT + speaker | BT + 3.5mm | **BT + speaker** | BT + RCA | BT + RCA |
-| **Speaker** | None | Built-in (small) | Separate | **Built-in (2" sq., via PH2.0 JST)** | None | None |
+| **Speaker** | None | Built-in (small) | Separate | **Built-in, mono — evaluating 2" sq. vs. Dayton PC83-8 3" (both in hand)** | None | None |
 | **3.5mm jack** | None | None | Yes (line) | **None (v1) — future revision** | RCA | RCA |
 | **Buttons** | Knob only | Knob + 1 btn | Knob + 4 tactile | **None separate — encoder clicks do everything** | Knob only | Knob only |
-| **Knob** | Davies plastic | Davies plastic | Davies plastic | **Two machined aluminum encoders, edge-mounted (browse + volume)** | Machined | Machined |
-| **Battery** | None | PiSugar 3 Plus | PiSugar 3 Plus | **PiSugar 3 Plus 5000mAh** | None | PiJuice + LiPo |
+| **Knob** | Davies plastic | Davies plastic | Davies plastic | **Two encoders, edge-mounted (browse + volume) — ABS plastic knobs ordered, not the originally-speced machined aluminum** | Machined | Machined |
+| **Battery** | None | PiSugar 3 Plus | PiSugar 3 Plus | **PiSugar S, 1200mAh** | None | PiJuice + LiPo |
 | **Power** | Wall | Battery + USB-C | Battery + USB-C | Battery + USB-C | Wall | Battery + Wall |
 | **Enclosure shape** | Landscape | Portrait/puck | Portrait | **Landscape — field radio form, solid carved wood** | Landscape | Landscape |
 | **Footprint** | ~220×80×30mm | ~80×65×35mm | ~80×65×35mm | ~162×86×73mm (outer blank) | ~220×80×30mm | ~200×70×35mm |
@@ -267,14 +267,14 @@ With WhisPlay dropped, the dual microphones it would have provided for free are 
 | 1 | Raspberry Pi Zero 2W | Compute + WiFi + Bluetooth | $15 | raspberrypi.com |
 | 2 | Waveshare WM8960 Audio HAT | Audio codec only — stacks normally, position doesn't matter | ~$15 | waveshare.com (confirm exact product page) |
 | 3 | Waveshare 1.69" LCD Display Module | Screen — cabled (20cm GH1.25 8-pin), mounted independently at the front panel | ~$15 | waveshare.com/1.69inch-lcd-module.htm |
-| 4 | PiSugar 3 Plus 5000mAh | Battery (back contact, no GPIO conflict) | $50 | pisugar.com |
+| 4 | PiSugar S, 1200mAh | Battery (back contact, no GPIO conflict) — real runtime ~2–3 hrs, not the 8–10 hrs the originally-speced 3 Plus assumed | ~$30 | pisugar.com |
 | 5 | Speaker driver, mono — **evaluating 2" sq. vs. Dayton Audio PC83-8 3" (both ordered, leaning 3")** | External speaker, wired to WM8960 HAT's audio output | ~$3–15 | Amazon |
 | 6 | KY-040 rotary encoder ×2 | One for browse/select/back, one for volume + BT selector entry | $10 | Amazon |
 | 7 | **ABS plastic knobs ×2, 6mm D-shaft (ordered 2026-09-06)** — material changed from originally-speced machined aluminum, a deliberate choice, not yet reconciled with the rest of the design language | Edge-mounted; diameter not yet confirmed against the 30–35mm target | ~$18 | Amazon (MECCANIXITY) |
 | 8 | Panel-mount momentary button (optional) | No onboard button to piggyback on anymore (WhisPlay dropped) — a plain free-pin assignment like the encoders, not a parallel-wire trick | $3–5 | Amazon |
 | 9 | GPIO hammer header (standard height, no-solder) | No special height requirement now that the screen isn't stacked — a plain standard header for the WM8960 HAT + encoder/display wiring | $6 | Adafruit #3662 |
 | 10 | MicroSD card 32GB | Pi OS + software | $8 | Amazon |
-| 11 | USB-C wall adapter 5V 3A | Charging | $8 | Amazon |
+| 11 | USB wall adapter, genuine 5V/2.5A+ actual output (USB-C or USB-A, plus a USB-to-micro-USB cable for the bare board's power port) | Powers the bare board directly during bring-up/dev, and charges the PiSugar S once assembled — **confirmed 2026-09-07: a plain iPhone charger fell back to an unreliable low-current profile with a non-PD cable and crashed the board mid-SD-write (kernel oops in the SD host controller); a dedicated 2.5A-rated supply fixed it immediately.** Don't assume any phone charger is sufficient — verify actual rated output, not just what brick is lying around | $8–12 | Amazon |
 | 12 | Female-to-female jumper wires | Encoders, button, display → GPIO | $8 | Amazon |
 | 13 | MicroSD USB reader | Writing Pi OS image | $8 | Amazon |
 | 14 | Solid walnut block | Hand-carved enclosure body | ~$15–25 | local hardwood supplier |
@@ -290,9 +290,9 @@ With the screen decoupled from the header entirely, the "wire before stacking" w
 ```
 WM8960 Audio HAT  ← GPIO header (audio codec; position doesn't matter,
                      nothing needs to see or reach it)
-  └── speaker out ────────────→ 2" sq. speaker driver (mounted in enclosure)
+  └── speaker out ────────────→ speaker driver, TBD size (mounted in enclosure)
 Pi Zero 2W        ← compute
-PiSugar 3 Plus    ← back contact pogo pins (battery)
+PiSugar S         ← back contact pogo pins (battery)
   └── USB-C ─────────────────→ charging port (enclosure wall)
 
 Display (cabled, 8-pin GH1.25) → mounted independently at the front panel,
@@ -528,9 +528,10 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 
 | Battery | Capacity | Runtime est. | Interface | Price | Verdict |
 |---------|----------|-------------|-----------|-------|---------|
-| PiSugar 3 Plus 5000mAh | 5000mAh | ~8–10 hrs | Back contact (no GPIO) | $50 | **Mk.2A/2B/2C — chosen** |
+| PiSugar 3 Plus 5000mAh | 5000mAh | ~8–10 hrs | Back contact (no GPIO) | $50 | Mk.2A/2B — chosen. **Doesn't fit the Pi Zero form factor at all — dropped for Mk.2C, 2026-09-06** |
 | PiSugar 3 1200mAh | 1200mAh | ~2–3 hrs | Back contact | $40 | Too small |
 | PiSugar S Plus 5000mAh | 5000mAh | ~8–10 hrs | Back contact | $30 | Check compatibility with WhisPlay stack |
+| PiSugar S, 1200mAh | 1200mAh | ~2–3 hrs | Back contact (no GPIO) | ~$30 | **Mk.2C — chosen, 2026-09-06.** Real runtime accepted as the trade-off for actually fitting |
 | PiJuice Zero + 3000mAh | 3000mAh | ~5–6 hrs | GPIO (conflicts with HATs) | $57 | Use only if no HAT on GPIO |
 
 **Note:** PiSugar battery attaches via pogo pins to Pi Zero back — zero GPIO conflict regardless of what's on top. PiJuice uses GPIO header — can't stack with WhisPlay or Pirate Audio.
@@ -584,12 +585,12 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [x] Encoder GPIO confirmed free: board pins 29/31/32 (BCM 5/6/12), and 33/36/37 for the second encoder
 - [x] Waveshare 1.69" LCD Module confirmed to be the same panel/chip WhisPlay used (240×280, ST7789V2) — from Waveshare's own product page
 - [x] WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — matches the guessed I²C/I²S pattern exactly
-- [ ] PiSugar 3 Plus vs S Plus — confirm back-contact pogo pin compatibility with whatever stacks above it
+- [x] PiSugar 3 Plus vs. S Plus — moot as of 2026-09-06: neither fits the Pi Zero form factor. PiSugar S, 1200mAh, ordered instead
 - [ ] Hammer header vs. PiSugar back-contact — still unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
 - [ ] Measure actual stack height before carving the cavity — not a fit risk either way, cavity depth is set by the knobs (2.5" as of 2026-09-07), real margin regardless
 - [ ] **Device needs an actual power on/off answer** — nothing in this doc addresses it. Software-only (always-on, sleeps when idle) vs. a real physical switch, not decided
-- [ ] Confirm PiSugar 3 Plus USB-C port placement before finalizing the bottom charging-port hole. If it doesn't face down, planned fix is a short USB-C extension cable to a panel-mount jack
+- [ ] Confirm the PiSugar S's actual charging port type and placement before finalizing the bottom charging-port hole — not yet checked against the specific unit ordered. If it doesn't face down, planned fix is a short extension cable to a panel-mount jack
 - [ ] Speaker mounting hardware (screw holes vs. adhesive, wire leads vs. terminals) unconfirmed — verify before ordering
 - [x] Two-knob edge fit — resolved 2026-09-07 by growing the enclosure to 2.5"D × 3"H, fits both matched 30–35mm knobs
 - [ ] BT speaker pairing/selection UX inside the volume encoder's click — which encoder navigates, how to connect, how to back out
@@ -617,14 +618,14 @@ Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everyth
 | Raspberry Pi Zero 2W | raspberrypi.com or Adafruit | $15 |
 | Waveshare WM8960 Audio HAT | waveshare.com (confirm exact product page) | ~$15 |
 | Waveshare 1.69" LCD Display Module | waveshare.com/1.69inch-lcd-module.htm | ~$15 |
-| PiSugar 3 Plus 5000mAh | pisugar.com | $50 |
+| PiSugar S, 1200mAh | pisugar.com | ~$30 |
 | KY-040 rotary encoder ×2 | Amazon | $10 |
-| Machined aluminum knobs ×2, 6mm D-shaft | Amazon "6mm D shaft aluminum knob" or Rean | $20–30 |
+| ABS plastic knobs ×2, 6mm D-shaft (ordered 2026-09-06, replaces originally-speced machined aluminum) | Amazon (MECCANIXITY) | ~$18 |
 | Panel-mount momentary button (optional) | Amazon | $3–5 |
-| 2" sq. full-range speaker 8Ω 3W (1pc, mono) | Amazon (a.co/d/07hyu3he) | ~$3 |
+| Speaker driver, mono — evaluating 2" sq. vs. Dayton Audio PC83-8 3" (both ordered, leaning 3") | Amazon | ~$3–15 |
 | GPIO hammer header (standard height, no-solder) | Adafruit #3662 | $6 |
 | MicroSD 32GB (Samsung Endurance) | Amazon | $8 |
-| USB-C wall adapter 5V 3A | Amazon | $8 |
+| USB wall adapter, genuine 5V/2.5A+ actual output + USB-to-micro-USB cable — confirmed 2026-09-07 that an underpowered phone charger crashes the board mid-SD-write | Amazon | $8–12 |
 | Female-to-female jumper wires | Amazon | $8 |
 | MicroSD USB reader | Amazon | $8 |
 | Solid walnut block | Local hardwood supplier | $15–25 |
@@ -641,7 +642,8 @@ Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everyth
 - Waveshare 1.69" LCD Display Module (Mk.2C display, replaces WhisPlay's screen): waveshare.com/1.69inch-lcd-module.htm
 - Waveshare 1.69" LCD Module wiki (pinout/setup): waveshare.com/wiki/1.69inch_LCD_Module
 - PiSugar WhisPlay (Mk.2A only — dropped for Mk.2C, see Display section above): pisugar.com/products/whisplay-hat-for-pi-zero-2w-audio-display
-- PiSugar 3 Plus: pisugar.com/products/pisugar-3-raspberry-pi-zero-battery
+- PiSugar 3 Plus (dropped for Mk.2C — doesn't fit the Pi Zero form factor): pisugar.com/products/pisugar-3-raspberry-pi-zero-battery
+- PiSugar S (Mk.2C — chosen): pisugar.com/collections/all
 - PiSugar S Plus: pisugar.com/collections/all
 - PiSugar WhisPlay AI chatbot demo: github.com/PiSugar/whisplay-ai-chatbot
 - Pimoroni Pirate Audio Line-Out: shop.pimoroni.com/en-us/products/pirate-audio-line-out

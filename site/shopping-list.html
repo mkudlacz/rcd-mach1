@@ -60,7 +60,7 @@
       <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
       <tbody>
         <tr><td>PiSugar S, 1200mAh (ordered — see Open Questions)</td><td>Amazon</td><td class="num">$29.99</td><td><span class="tag good">Pogo pins</span> — back-contact, no GPIO, no solder. PiSugar 3 Plus (5000mAh) doesn't fit the Pi Zero form factor at all — this is the accepted trade-off, not a substitution</td></tr>
-        <tr><td>USB-C wall adapter, 5V/3A</td><td>Amazon</td><td class="num">$8</td><td>—</td></tr>
+        <tr><td>USB wall adapter, genuine 5V/2.5A+ actual output + USB-to-micro-USB cable</td><td>Amazon</td><td class="num">$8–12</td><td><span class="tag warn">Verify actual rated output</span> — confirmed 2026-09-07: an iPhone charger without USB-PD negotiation fell back to an unreliable low-current profile and crashed the board mid-SD-write (kernel oops in the SD host controller) during first boot. A dedicated 2.5A-rated supply fixed it immediately. Don't assume any phone charger on hand is sufficient.</td></tr>
       </tbody>
     </table></div>
   </section>
@@ -71,7 +71,7 @@
       <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
       <tbody>
         <tr><td>KY-040 rotary encoder ×2</td><td>Amazon</td><td class="num">$10</td><td><span class="tag good">Pre-soldered header</span> on the module → female-to-female jumpers</td></tr>
-        <tr><td>Machined aluminum knobs ×2, 6mm D-shaft</td><td>Amazon / Rean</td><td class="num">$20–30</td><td><span class="tag good">Mechanical</span> press-fit onto D-shaft</td></tr>
+        <tr><td>ABS plastic knobs ×2, 6mm D-shaft (ordered 2026-09-06 — see Open Questions)</td><td>Amazon (MECCANIXITY)</td><td class="num">~$18</td><td><span class="tag warn">Reconsideration</span> — replaces the originally-speced machined aluminum, a deliberate choice not yet reconciled with the design language</td></tr>
         <tr><td>Panel-mount momentary button (optional)</td><td>Amazon</td><td class="num">$3–5</td><td><span class="tag warn">Unverified</span> — confirm screw-terminal or pigtail, not solder-tab</td></tr>
         <tr><td>Female-to-female jumper wires</td><td>Amazon</td><td class="num">$8</td><td>—</td></tr>
       </tbody>
@@ -84,7 +84,7 @@
     <div class="tablewrap"><table>
       <thead><tr><th>Item</th><th>Source</th><th class="num">Price</th><th>Connector</th></tr></thead>
       <tbody>
-        <tr><td>2" sq. full-range speaker, 8Ω 3W (1pc, mono)</td><td>Amazon (a.co/d/07hyu3he)</td><td class="num">~$3</td><td><span class="tag warn">Unverified</span> — HAT side is PH2.0 JST; whether this speaker ships with a matching pigtail or bare leads isn't confirmed.</td></tr>
+        <tr><td>Speaker driver, mono — evaluating 2" sq. vs. Dayton Audio PC83-8 3" (both ordered — see Open Questions)</td><td>Amazon</td><td class="num">~$3–15</td><td><span class="tag warn">Not finalized</span> — leaning 3" now that the enclosure depth increase clears it; HAT side is PH2.0 JST, confirm matching pigtail vs. bare leads on whichever is chosen.</td></tr>
       </tbody>
     </table></div>
   </section>
