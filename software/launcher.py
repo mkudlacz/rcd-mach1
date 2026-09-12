@@ -45,8 +45,8 @@ font_item = inter(20, weight=400)
 font_meta = inter(14, weight=400)
 
 APPS = [
-    ("Left of the Dial", "/home/rcd_admin/station_browser.py"),
-    ("No Tape Left Behind", "/home/rcd_admin/ia_favorites.py"),
+    ("Left of the Dial", "/home/rcd_admin/station_browser_launcher.py"),
+    ("No Tape Left Behind", "/home/rcd_admin/ia_favorites_launcher.py"),
 ]
 
 disp = None
@@ -87,6 +87,8 @@ def init_hardware():
     disp.Init()
     disp.clear()
     disp.bl_DutyCycle(50)
+    import mirror
+    disp = mirror.wrap(disp)
     browse_enc = RotaryEncoder(5, 6, max_steps=0)
     browse_btn = Button(12, bounce_time=0.1)
     browse_enc.when_rotated = draw_picker
@@ -97,6 +99,12 @@ def release_hardware():
     browse_enc.close()
     browse_btn.close()
     disp.module_exit()
+    # module_exit() only sets RST/DC's logic level, it never calls .close() on
+    # them — the gpiozero claim on those two lines survives it, which is what
+    # blocked both the child subprocess and our own reinit from reclaiming
+    # GPIO27/25 on the first end-to-end test of this switcher.
+    disp.RST_PIN.close()
+    disp.DC_PIN.close()
     time.sleep(0.3)  # small safety margin for the GPIO chip handle to fully free
 
 

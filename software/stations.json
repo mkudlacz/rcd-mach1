@@ -1,0 +1,17 @@
+[
+  {"call":"KALX","freq":"90.7 FM","org":"UC Berkeley","city_state":"Berkeley, CA","url":"https://stream.kalx.berkeley.edu:8443/kalx-128.mp3","timezone":"America/Los_Angeles","lat":37.8716,"lon":-122.2727},
+  {"call":"WRBB","freq":"104.9 FM","org":"Northeastern University","city_state":"Boston, MA","url":"https://audio-edge-qse4n.yyz.g.radiomast.io/dafd1179-5404-4939-9c1c-a014c6964254","timezone":"America/New_York","lat":42.3601,"lon":-71.0589},
+  {"call":"KCOU","freq":"88.1 FM","org":"University of Missouri","city_state":"Columbia, MO","url":"https://audio-edge-es6pf.mia.g.radiomast.io/3237c6cc-e87d-480d-a261-33a35f2c44c0","timezone":"America/Chicago","lat":38.9517,"lon":-92.3341},
+  {"call":"KEXP","freq":"90.3 FM","org":"University of Washington","city_state":"Seattle, WA","url":"https://kexp-mp3-128.streamguys1.com/kexp128.mp3","timezone":"America/Los_Angeles","lat":47.6062,"lon":-122.3321},
+  {"call":"KQED","freq":"88.5 FM","org":"KQED","city_state":"San Francisco, CA","url":"https://streams.kqed.org/kqedradio","timezone":"America/Los_Angeles","lat":37.7749,"lon":-122.4194},
+  {"call":"KRNU","freq":"90.3 FM","org":"University of Nebraska","city_state":"Lincoln, NE","url":"https://s8.yesstreaming.net:17004/krnu","timezone":"America/Chicago","lat":40.8136,"lon":-96.7026},
+  {"call":"KSPC","freq":"88.7 FM","org":"Claremont Colleges","city_state":"Claremont, CA","url":"https://kspc.radioca.st/stream","timezone":"America/Los_Angeles","lat":34.0967,"lon":-117.7198},
+  {"call":"KUOM","freq":"100.7 FM","org":"University of Minnesota","city_state":"Minneapolis, MN","url":"https://radiok.broadcasttool.stream/play_256","timezone":"America/Chicago","lat":44.9778,"lon":-93.265},
+  {"call":"KZSC","freq":"88.1 FM","org":"UC Santa Cruz","city_state":"Santa Cruz, CA","url":"https://kzscfms1-geckohost.radioca.st/kzschigh","timezone":"America/Los_Angeles","lat":36.9741,"lon":-122.0308},
+  {"call":"WBEZ","freq":"91.5 FM","org":"Chicago Public Media","city_state":"Chicago, IL","url":"https://stream.wbez.org/wbez128.mp3","timezone":"America/Chicago","lat":41.8781,"lon":-87.6298},
+  {"call":"WFMU","freq":"91.1 FM","org":"Auricle Communications","city_state":"Jersey City, NJ","url":"https://stream0.wfmu.org/freeform-128k","timezone":"America/New_York","lat":40.7178,"lon":-74.0431},
+  {"call":"WKCR","freq":"89.9 FM","org":"Columbia University","city_state":"New York, NY","url":"http://wkcr.streamguys1.com/live","timezone":"America/New_York","lat":40.7128,"lon":-74.006},
+  {"call":"WMCN","freq":"91.7 FM","org":"Macalester College","city_state":"Saint Paul, MN","url":"https://audio-edge-vqwx4.yyz.g.radiomast.io/0786c562-432d-4d2b-a4b6-fda1a2f60cf7","timezone":"America/Chicago","lat":44.9537,"lon":-93.09},
+  {"call":"WXYC","freq":"89.3 FM","org":"UNC Chapel Hill","city_state":"Chapel Hill, NC","url":"https://audio-mp3.ibiblio.org/wxyc.mp3","timezone":"America/New_York","lat":35.9132,"lon":-79.0558},
+  {"call":"WZBC","freq":"90.3 FM","org":"Boston College","city_state":"Newton, MA","url":"https://stream.wzbc.org/wzbc","timezone":"America/New_York","lat":42.337,"lon":-71.2092}
+]

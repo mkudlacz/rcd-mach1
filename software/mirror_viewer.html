@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mach 1 Screen Mirror</title>
+<style>
+  body { background: #111; color: #ccc; font-family: -apple-system, sans-serif;
+         display: flex; flex-direction: column; align-items: center; padding: 24px; }
+  #bar { display: flex; gap: 8px; margin-bottom: 16px; }
+  input { background: #222; color: #eee; border: 1px solid #444; padding: 6px 10px;
+          border-radius: 4px; width: 260px; font-size: 14px; }
+  button { background: #333; color: #eee; border: 1px solid #555; padding: 6px 14px;
+           border-radius: 4px; cursor: pointer; }
+  #frame { border: 2px solid #333; border-radius: 8px; image-rendering: pixelated; }
+  #status { font-size: 12px; color: #777; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div id="bar">
+    <input id="host" placeholder="rcd-mach1.local:8000" />
+    <button onclick="save()">Connect</button>
+  </div>
+  <img id="frame" width="280" height="240" />
+  <div id="status">not connected</div>
+
+<script>
+const input = document.getElementById('host');
+const img = document.getElementById('frame');
+const status = document.getElementById('status');
+input.value = localStorage.getItem('mach1_mirror_host') || '';
+
+function save() {
+  localStorage.setItem('mach1_mirror_host', input.value.trim());
+  tick();
+}
+
+function tick() {
+  const host = input.value.trim();
+  if (!host) { status.textContent = 'enter host:port above'; return; }
+  const url = `http://${host}/mirror.png?t=${Date.now()}`;
+  const probe = new Image();
+  probe.onload = () => { img.src = url; status.textContent = `live — ${new Date().toLocaleTimeString()}`; };
+  probe.onerror = () => { status.textContent = `can't reach ${host} (is the http.server running on the Pi?)`; };
+  probe.src = url;
+}
+
+setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>

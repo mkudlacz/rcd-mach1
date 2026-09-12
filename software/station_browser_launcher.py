@@ -20,73 +20,22 @@ import urllib.request
 import urllib.parse
 from zoneinfo import ZoneInfo
 
+# Station data lives in stations.json (next to this script), not hardcoded
+# here — edit it with stations_editor.html rather than by hand, so the three
+# structures below never drift out of sync with each other.
+STATIONS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stations.json")
+with open(STATIONS_PATH) as f:
+    _station_data = json.load(f)
+
 # (call, freq, org, city_state, url)
-STATIONS = [
-    ("KALX", "90.7 FM", "UC Berkeley", "Berkeley, CA", "https://stream.kalx.berkeley.edu:8443/kalx-128.mp3"),
-    ("WRBB", "104.9 FM", "Northeastern University", "Boston, MA", "https://audio-edge-qse4n.yyz.g.radiomast.io/dafd1179-5404-4939-9c1c-a014c6964254"),
-    ("KCOU", "88.1 FM", "University of Missouri", "Columbia, MO", "https://audio-edge-es6pf.mia.g.radiomast.io/3237c6cc-e87d-480d-a261-33a35f2c44c0"),
-    ("KDVS", "90.3 FM", "UC Davis", "Davis, CA", "https://listen.kdvs.org/stream"),
-    ("KEXP", "90.3 FM", "University of Washington", "Seattle, WA", "https://kexp-mp3-128.streamguys1.com/kexp128.mp3"),
-    ("KQED", "88.5 FM", "KQED", "San Francisco, CA", "https://streams.kqed.org/kqedradio"),
-    ("KRNU", "90.3 FM", "University of Nebraska", "Lincoln, NE", "https://s8.yesstreaming.net:17004/krnu"),
-    ("KSPC", "88.7 FM", "Claremont Colleges", "Claremont, CA", "https://kspc.radioca.st/stream"),
-    ("KUOM", "100.7 FM", "University of Minnesota", "Minneapolis, MN", "https://radiok.broadcasttool.stream/play_256"),
-    ("KZSC", "88.1 FM", "UC Santa Cruz", "Santa Cruz, CA", "https://kzscfms1-geckohost.radioca.st/kzschigh"),
-    ("WBEZ", "91.5 FM", "Chicago Public Media", "Chicago, IL", "https://stream.wbez.org/wbez128.mp3"),
-    ("WFMU", "91.1 FM", "Auricle Communications", "Jersey City, NJ", "https://stream0.wfmu.org/freeform-128k"),
-    ("WKCR", "89.9 FM", "Columbia University", "New York, NY", "http://wkcr.streamguys1.com/live"),
-    ("WLUW", "88.7 FM", "Loyola University Chicago", "Chicago, IL", "https://ice26.securenetsystems.net/WLUW"),
-    ("WMCN", "91.7 FM", "Macalester College", "Saint Paul, MN", "https://audio-edge-vqwx4.yyz.g.radiomast.io/0786c562-432d-4d2b-a4b6-fda1a2f60cf7"),
-    ("WSUM", "91.7 FM", "UW-Madison", "Madison, WI", "https://ice23.securenetsystems.net/WSUMFM"),
-    ("WXYC", "89.3 FM", "UNC Chapel Hill", "Chapel Hill, NC", "https://audio-mp3.ibiblio.org/wxyc.mp3"),
-    ("WZBC", "90.3 FM", "Boston College", "Newton, MA", "https://stream.wzbc.org/wzbc"),
-]
+STATIONS = [(s["call"], s["freq"], s["org"], s["city_state"], s["url"]) for s in _station_data]
 
-# Station-local timezone, by call letters — all standard US zones, no
-# ambiguous states (Indiana/Arizona-style splits) among these 18.
-STATION_TZ = {
-    "KALX": "America/Los_Angeles",
-    "WRBB": "America/New_York",
-    "KCOU": "America/Chicago",
-    "KDVS": "America/Los_Angeles",
-    "KEXP": "America/Los_Angeles",
-    "KQED": "America/Los_Angeles",
-    "KRNU": "America/Chicago",
-    "KSPC": "America/Los_Angeles",
-    "KUOM": "America/Chicago",
-    "KZSC": "America/Los_Angeles",
-    "WBEZ": "America/Chicago",
-    "WFMU": "America/New_York",
-    "WKCR": "America/New_York",
-    "WLUW": "America/Chicago",
-    "WMCN": "America/Chicago",
-    "WSUM": "America/Chicago",
-    "WXYC": "America/New_York",
-    "WZBC": "America/New_York",
-}
+# Station-local timezone, by call letters.
+STATION_TZ = {s["call"]: s["timezone"] for s in _station_data}
 
-# Station city coordinates, hardcoded rather than geocoded — one less network
-# round-trip and one less thing that can return a wrong match.
-STATION_COORDS = {
-    "KALX": (37.8716, -122.2727),
-    "WRBB": (42.3601, -71.0589),
-    "KCOU": (38.9517, -92.3341),
-    "KDVS": (38.5449, -121.7405),
-    "KEXP": (47.6062, -122.3321),
-    "KQED": (37.7749, -122.4194),
-    "KRNU": (40.8136, -96.7026),
-    "KSPC": (34.0967, -117.7198),
-    "KUOM": (44.9778, -93.2650),
-    "KZSC": (36.9741, -122.0308),
-    "WBEZ": (41.8781, -87.6298),
-    "WFMU": (40.7178, -74.0431),
-    "WKCR": (40.7128, -74.0060),
-    "WLUW": (41.8781, -87.6298),
-    "WMCN": (44.9537, -93.0900),
-    "WSUM": (43.0731, -89.4012),
-    "WXYC": (35.9132, -79.0558),
-    "WZBC": (42.3370, -71.2092),
-}
+# Station city coordinates, hardcoded in stations.json rather than geocoded —
+# one less network round-trip and one less thing that can return a wrong match.
+STATION_COORDS = {s["call"]: (s["lat"], s["lon"]) for s in _station_data}
 
 # WMO weather codes, per Open-Meteo's own documented table — not exhaustive,
 # unmapped codes just show a dash rather than a wrong guess.
@@ -204,6 +153,8 @@ disp = LCD_1inch69.LCD_1inch69()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(50)
+import mirror
+disp = mirror.wrap(disp)
 
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1)
@@ -282,7 +233,7 @@ def draw_card():
         elif is_current:
             status, status_color = "", FAINT
         else:
-            status, status_color = "press to play", FAINT
+            status, status_color = "", FAINT
 
         x = PAD
         draw.text((x, PAD), call, font=font_call, fill=call_color)
@@ -330,7 +281,10 @@ def draw_card():
         disp.ShowImage(canvas.rotate(90, expand=True))
 
 
-def show_overlay(line1, line2, revert_after=1.5):
+def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
+    """draw_fn, if given, replaces the default line1/line2 text layout —
+    used by the volume panel below without duplicating the revert-timer
+    plumbing every overlay needs."""
     global overlay_timer, overlay_active
     overlay_active = True
 
@@ -338,8 +292,11 @@ def show_overlay(line1, line2, revert_after=1.5):
         canvas = Image.new("RGB", (280, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
-        draw.text((PAD, 90), line1, font=font_call, fill=GOLD)
-        draw.text((PAD, 150), line2, font=font_org, fill=DIM)
+        if draw_fn is not None:
+            draw_fn(draw)
+        else:
+            draw.text((PAD, 90), line1, font=font_call, fill=GOLD)
+            draw.text((PAD, 150), line2, font=font_org, fill=DIM)
         disp.ShowImage(canvas.rotate(90, expand=True))
 
     if overlay_timer is not None:
@@ -378,8 +335,19 @@ def revert_to_playing():
         draw_card()
 
 
+AUTO_TUNE_DELAY = 0.6  # seconds after the last turn before the highlighted station auto-plays
+auto_tune_timer = None
+
+
+def cancel_auto_tune():
+    global auto_tune_timer
+    if auto_tune_timer is not None:
+        auto_tune_timer.cancel()
+        auto_tune_timer = None
+
+
 def show_selection():
-    global revert_timer
+    global revert_timer, auto_tune_timer
     call, *_ = current_station()
     print(f"Selected: {call}")
     draw_card()
@@ -392,6 +360,12 @@ def show_selection():
         revert_timer = threading.Timer(REVERT_AFTER, revert_to_playing)
         revert_timer.daemon = True
         revert_timer.start()
+
+    cancel_auto_tune()
+    if browsing_index != playing_index:
+        auto_tune_timer = threading.Timer(AUTO_TUNE_DELAY, play_selected)
+        auto_tune_timer.daemon = True
+        auto_tune_timer.start()
 
 
 def stop_playback():
@@ -460,6 +434,7 @@ def play_selected():
     global current_proc, playing_index, revert_timer, stream_confirmed
     global stream_failed, tune_timeout_timer
     call, _, _, _, url = current_station()
+    cancel_auto_tune()
     stop_playback()
     print(f"Playing: {call}")
     stream_confirmed = False
@@ -484,13 +459,66 @@ def play_selected():
 
 VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
 
+VOLUME_PANEL_GREY = (128, 128, 128)  # "50% grey" — a literal mid-grey badge
+VOLUME_BAR_TRACK = (90, 90, 90)
+VOLUME_BAR_FILL = GOLD
+
+
+def draw_speaker_icon(draw, cx, cy, color, size=15):
+    """Speaker body + cone + two sound-wave arcs, built from primitives —
+    no icon font/asset needed for one glyph."""
+    body_w, body_h = size * 0.55, size * 0.9
+    left = cx - size * 1.3
+    draw.rectangle(
+        [left, cy - body_h / 2, left + body_w, cy + body_h / 2],
+        fill=color,
+    )
+    draw.polygon([
+        (left + body_w, cy - body_h / 2),
+        (left + body_w + size * 0.7, cy - size),
+        (left + body_w + size * 0.7, cy + size),
+        (left + body_w, cy + body_h / 2),
+    ], fill=color)
+    tip_x = left + body_w + size * 0.7
+    for r in (size * 0.55, size * 0.95):
+        draw.arc(
+            [tip_x - r * 0.2, cy - r, tip_x + r * 1.6, cy + r],
+            start=-45, end=45, fill=color, width=2,
+        )
+
+
+def draw_volume_panel(draw, vol):
+    panel_w, panel_h = 148, 116
+    px0 = (280 - panel_w) // 2
+    py0 = (240 - panel_h) // 2 - 6
+    draw.rounded_rectangle(
+        [(px0, py0), (px0 + panel_w, py0 + panel_h)],
+        radius=16, fill=VOLUME_PANEL_GREY,
+    )
+
+    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE)
+
+    bar_w = panel_w - 36
+    bar_x0 = px0 + 18
+    bar_y0 = py0 + panel_h - 30
+    bar_h = 10
+    draw.rounded_rectangle(
+        [(bar_x0, bar_y0), (bar_x0 + bar_w, bar_y0 + bar_h)],
+        radius=bar_h // 2, fill=VOLUME_BAR_TRACK,
+    )
+    fill_w = max(bar_h, round(bar_w * (vol / 100)))
+    draw.rounded_rectangle(
+        [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
+        radius=bar_h // 2, fill=VOLUME_BAR_FILL,
+    )
+
 
 def set_volume(new_volume):
     global volume
     volume = max(VOLUME_FLOOR, min(100, new_volume))
     subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
     print(f"Volume: {volume}%")
-    show_overlay(f"{volume}%", "Volume")
+    show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
 def volume_up():

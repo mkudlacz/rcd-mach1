@@ -114,6 +114,8 @@ disp = LCD_1inch69.LCD_1inch69()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(50)
+import mirror
+disp = mirror.wrap(disp)
 
 print("Fetching your favorites' metadata from Internet Archive...")
 
