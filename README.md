@@ -586,7 +586,7 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 - [x] Waveshare 1.69" LCD Module confirmed to be the same panel/chip WhisPlay used (240×280, ST7789V2) — from Waveshare's own product page
 - [x] WM8960 HAT's GPIO pin usage confirmed 2026-09-06 against its device tree overlay (waveshareteam/WM8960-Audio-HAT on GitHub) — matches the guessed I²C/I²S pattern exactly
 - [x] PiSugar 3 Plus vs. S Plus — moot as of 2026-09-06: neither fits the Pi Zero form factor. PiSugar S, 1200mAh, ordered instead
-- [ ] Hammer header vs. PiSugar back-contact — still unconfirmed whether the header's pins protrude far enough on the back to interfere with a flush pogo-pin seat
+- [x] Hammer header vs. PiSugar back-contact — resolved 2026-09-08: header installed clean, PiSugar reattached, booted from battery successfully. No interference.
 - [ ] PulseAudio FFT latency — must stay <50ms on Zero 2W for responsive spectrum display, if spectrum bars are kept
 - [ ] Measure actual stack height before carving the cavity — not a fit risk either way, cavity depth is set by the knobs (2.5" as of 2026-09-07), real margin regardless
 - [ ] **Device needs an actual power on/off answer** — nothing in this doc addresses it. Software-only (always-on, sleeps when idle) vs. a real physical switch, not decided
