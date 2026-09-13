@@ -198,6 +198,13 @@ vol_btn = Button(26, bounce_time=0.15)
 current_proc = None
 playing_index = None
 stream_confirmed = False  # internal only, not shown — has this connection format-locked yet? (for the hang-timeout check)
+# Guards the stop-old/start-new sequence in play_selected(). Without it, the
+# auto-tune Timer thread and a browse-button press can call play_selected()
+# concurrently (Timer.cancel() only works before it fires, not once it's
+# running) and each spawn its own mpg123 process, leaving one orphaned and
+# still playing — the "two streams at once" bug. Serializing here means the
+# second call always waits for the first's old stream to actually die first.
+playback_lock = threading.Lock()
 volume = 75
 pre_mute_volume = 75
 muted = False
@@ -433,25 +440,26 @@ def mark_not_available(proc):
 def play_selected():
     global current_proc, playing_index, revert_timer, stream_confirmed
     global stream_failed, tune_timeout_timer
-    call, _, _, _, url = current_station()
-    cancel_auto_tune()
-    stop_playback()
-    print(f"Playing: {call}")
-    stream_confirmed = False
-    stream_failed = False
-    current_proc = subprocess.Popen(
-        ["mpg123", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, bufsize=1,
-    )
-    threading.Thread(target=watch_stream_start, args=(current_proc,), daemon=True).start()
-    cancel_tune_timeout()
-    tune_timeout_timer = threading.Timer(TUNE_TIMEOUT_SECONDS, check_tune_timeout, args=(current_proc,))
-    tune_timeout_timer.daemon = True
-    tune_timeout_timer.start()
-    playing_index = browse_enc.steps % len(STATIONS)
-    if revert_timer is not None:
-        revert_timer.cancel()
-        revert_timer = None
+    with playback_lock:
+        call, _, _, _, url = current_station()
+        cancel_auto_tune()
+        stop_playback()
+        print(f"Playing: {call}")
+        stream_confirmed = False
+        stream_failed = False
+        current_proc = subprocess.Popen(
+            ["mpg123", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        )
+        threading.Thread(target=watch_stream_start, args=(current_proc,), daemon=True).start()
+        cancel_tune_timeout()
+        tune_timeout_timer = threading.Timer(TUNE_TIMEOUT_SECONDS, check_tune_timeout, args=(current_proc,))
+        tune_timeout_timer.daemon = True
+        tune_timeout_timer.start()
+        playing_index = browse_enc.steps % len(STATIONS)
+        if revert_timer is not None:
+            revert_timer.cancel()
+            revert_timer = None
     draw_card()
 
 
@@ -557,6 +565,7 @@ set_volume(volume)
 draw_card()
 start_ticker()
 threading.Thread(target=prefetch_all_weather, daemon=True).start()
+play_selected()  # auto-play the first station on boot — don't make someone nudge the dial to hear anything
 print("Browse: turn to browse, press to play. Volume: turn to adjust, press to mute. Ctrl+C to quit.")
 
 try:

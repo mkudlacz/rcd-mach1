@@ -19,6 +19,7 @@ import datetime
 import urllib.request
 import subprocess
 import threading
+import http.server
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
 from lib import LCD_1inch69
 from PIL import Image, ImageDraw, ImageFont
@@ -34,9 +35,59 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 INDEX_CACHE_FILE = os.path.expanduser("~/ia_index_cache.json")
 INDEX_CACHE_MAX_AGE = 7 * 24 * 3600  # refresh weekly; the collection grows over time
 
+VENUE_CACHE_FILE = os.path.expanduser("~/ia_venue_cache.json")
+VENUE_CACHE_MAX_AGE = 7 * 24 * 3600  # same cadence as the index cache
+
+# Venue -> Chicago neighborhood data, straight from the NTLB web app
+# (Internetarchiveplayer/js/chibar-venues.json, venue-overrides.json) — not
+# reimplemented, the actual same files, kept next to this script.
+_SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(_SOFTWARE_DIR, "chibar-venues.json")) as f:
+    _CHIBAR_RAW = json.load(f)
+with open(os.path.join(_SOFTWARE_DIR, "venue-overrides.json")) as f:
+    VENUE_OVERRIDES = json.load(f)
+
+# NTLB excludes these non-neighborhood buckets from the scraped data —
+# same SKIP set as app.js's own loader.
+_CHIBAR_SKIP = {"Gone But Not Forgotten", "South Side", "Suburbs", "Beyond"}
+CHIBAR = {k: v for k, v in _CHIBAR_RAW.items() if v.get("neighborhood") not in _CHIBAR_SKIP}
+
+
+def normalize_venue_name(name):
+    """Direct port of NTLB's own normalizeVenueName (app.js) — same
+    normalization, so the same lookup keys match."""
+    name = (name or "").lower()
+    name = re.sub(r"^the\s+", "", name)
+    name = re.sub(r"['‘’\"\.,:;!&\-]", "", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip()
+
+
+def get_venue_neighborhood(venue_name):
+    """Direct port of NTLB's own getVenueNeighborhood (app.js): hand-
+    curated overrides first, then exact match, then a starts-with fuzzy
+    match (guarded to keys of at least 5 chars to avoid short-key false
+    positives, e.g. "Metro" -> "Metropolis")."""
+    key = normalize_venue_name(venue_name)
+    if not key:
+        return None
+    if key in VENUE_OVERRIDES:
+        return VENUE_OVERRIDES[key]["neighborhood"]
+    if key in CHIBAR:
+        return CHIBAR[key]["neighborhood"]
+    if len(key) >= 5:
+        for k, v in VENUE_OVERRIDES.items():
+            if k.startswith(key) or key.startswith(k):
+                return v["neighborhood"]
+        for k, v in CHIBAR.items():
+            if k.startswith(key) or key.startswith(k):
+                return v["neighborhood"]
+    return None
+
 FONT_PATH = '/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python/Font/Inter.ttf'
 GOLD = (201, 162, 39)
 ORANGE = (214, 122, 40)  # same accent as station_browser.py's "Live" orange, for consistency
+NOW_PLAYING_BAND = (51, 51, 51)  # "80% grey" (print convention: 80% black) — replaces the orange band, 2026-09-13
 DIM = (140, 140, 140)
 FAINT = (90, 90, 90)
 WHITE = (235, 235, 235)
@@ -99,6 +150,18 @@ def fit_text(draw, text, max_width, max_size, min_size, weight=800, step=2):
 def line_height(font):
     ascent, descent = font.getmetrics()
     return ascent + descent
+
+
+def truncate_to_width(draw, text, font, max_width):
+    """Pixel-measured truncation with an ellipsis, not a guessed character
+    count — needed once Shows-list rows went from a plain date to
+    date+venue (much more length variance than a fixed slice handles well
+    for both that and artist names in the same list)."""
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    while text and draw.textlength(text + "…", font=font) > max_width:
+        text = text[:-1]
+    return text + "…" if text else ""
 
 
 def format_date_pretty(date_str):
@@ -180,9 +243,22 @@ selected_artist = None
 selected_show = None       # the doc currently playing/browsing tracks of
 playing_artist = None      # the artist that actually owns selected_show — survives
                             # selected_artist getting cleared by backing out further
-current_tracks = []        # track URLs for selected_show
+current_tracks = []        # [{"title":, "url":}, ...] for selected_show
 current_venue = None       # best-effort parse, see extract_venue()
 current_proc = None
+# Guards the stop-old/start-new sequence in play_track(). Without it, a manual
+# skip (rotate the Browse encoder) and the auto-advance watcher below both
+# calling play_track() at nearly the same moment can each spawn their own
+# mpg123 process — the same "two streams at once" race fixed in
+# station_browser.py. Serializing here means the second call always waits
+# for the first's old track to actually stop first.
+playback_lock = threading.Lock()
+# station_browser.py already learned the hard way that a shared SPI display
+# touched by multiple independent timers/threads corrupts frames if
+# unsynchronized — this file never got that same fix retrofitted, and the
+# track-title scroll ticker below is the fastest-redrawing timer this file
+# has had, so it can't go in without this.
+display_lock = threading.Lock()
 
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1)
@@ -195,6 +271,8 @@ vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_btn = Button(26, bounce_time=0.15)
 
 volume = 75
+muted = False
+pre_mute_volume = 75
 overlay_active = False
 overlay_timer = None
 
@@ -236,24 +314,140 @@ def extract_tracks(identifier, meta):
     if not mp3s:
         mp3s = [f for f in files if f.get("format") == "Flac" and f.get("source") == "original"]
     mp3s.sort(key=lambda f: (f.get("track") or f.get("name")))
-    return [f"https://archive.org/download/{identifier}/{f['name']}" for f in mp3s]
+    return [
+        {
+            "title": f.get("title") or os.path.splitext(f["name"])[0],
+            "url": f"https://archive.org/download/{identifier}/{f['name']}",
+        }
+        for f in mp3s
+    ]
+
+
+def strip_tags(html):
+    """<br/>, <br>, etc. inside a div's own content — the raw regex below
+    only cares about div *boundaries*, so a div whose entire content is
+    just a formatting tag (a blank spacer line in the original HTML) was
+    surviving as a non-empty "candidate" string like the literal text
+    "<br />", not being filtered out as blank. Confirmed 2026-09-13 from a
+    real screenshot showing exactly that leaking into the venue line."""
+    return re.sub(r"<[^>]+>", "", html).strip()
+
+
+def header_lines(desc):
+    """The artist/date/venue/city header block is written in genuinely
+    inconsistent formats across this hand-curated, multi-decade,
+    multi-contributor collection — confirmed 2026-09-13 by pulling real
+    metadata for ~10 shows across different uploaders/eras. Three real
+    conventions exist: (1) each field wrapped in its own <div>, always as
+    the very first thing in the description; (2) fields separated by plain
+    <br /> tags with no <div> wrapping at all; (3) fields separated by
+    plain newlines with no HTML at all. The old version of this function
+    only handled (1), which is why a description using (2) — <br />-only —
+    leaked a literal '<br />' into the venue line: it was reading *later*,
+    unrelated <div>-wrapped setlist entries instead, not the header.
+
+    The <div> convention is only trusted when the description *starts*
+    with a <div> — that's the one reliable signal that divs found anywhere
+    later (which are often just the setlist track list, also <div>-wrapped)
+    aren't being mistaken for header fields."""
+    if desc.lstrip().startswith("<div>"):
+        lines = [strip_tags(d) for d in re.findall(r"<div>(.*?)</div>", desc, re.DOTALL)]
+    else:
+        lines = [strip_tags(l) for l in re.sub(r"<br\s*/?>", "\n", desc).split("\n")]
+    return [l for l in lines if l]
 
 
 def extract_venue(meta):
-    """Real venue names live in 'description', as
-    <div>Artist</div><div>Date</div><div>Venue</div><div>City, State</div> —
-    confirmed against the real favorited set 2026-09-10, but not 100%
-    consistent across all shows (some records shift the div order, a few
-    just have a recording-equipment note in that slot). The comma/"recording"
-    check below is a best-effort guard against the known contamination
-    cases, not a guarantee — expect the occasional wrong value."""
+    """Real venue names live in 'description' — see header_lines() for the
+    real format variance. Once normalized to a line list, venue is
+    empirically the 3rd header line (Artist, Date, Venue, [City, State]...)
+    across every format convention observed. Not 100% consistent (a few
+    records have a recording-equipment note in that slot instead, or omit
+    a field) — the comma/"recording" guard below is a best-effort check
+    against the known contamination cases, not a guarantee.
+
+    Two fallbacks below, tried in order when the header-line approach
+    doesn't yield anything: (1) at least one record (a Hüsker Dü show)
+    crams everything into one combined line like "Hüsker Dü — The West
+    End, Chicago IL, 16 Jun 1984" — venue is between the dash and the
+    first comma there. (2) NTLB's own web app (Internetarchiveplayer/js/
+    app.js, extractVenueName) parses "live at <venue>" out of the show
+    title when description-parsing comes up empty — not literally the
+    same underlying field (this collection's 'coverage' field is city,
+    not venue, so NTLB's own coverage-first check doesn't apply here), but
+    the title-regex fallback is a real second signal worth reusing."""
     desc = (meta.get("metadata", {}) or {}).get("description") or ""
-    divs = [d.strip() for d in re.findall(r"<div>(.*?)</div>", desc, re.DOTALL) if d.strip()]
-    if len(divs) >= 3:
-        candidate = divs[2]
+    lines = header_lines(desc)
+
+    if lines:
+        m = re.match(r"^[^—\-\n]+[—\-]\s*([^,]+),", lines[0])
+        if m:
+            return m.group(1).strip()
+
+    if len(lines) >= 3:
+        candidate = lines[2]
         if "," not in candidate and "recording" not in candidate.lower():
             return candidate
+
+    title = (meta.get("metadata", {}) or {}).get("title") or ""
+    m = re.search(r"(?:live\s+)?at\s+([^,\d\(\[]+?)(?:\s+on\s+|\s+\d{4}|\s*[,\(\[\-]|$)", title, re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
     return None
+
+
+def build_venue_cache():
+    """Precompute venue for every favorited show up front, so the Shows
+    list can display it without a metadata fetch per row. Refreshed
+    weekly, same cadence and tradeoff already accepted for the collection
+    index cache — a real cost (one IA metadata fetch per show, ~350 of
+    them on a stale cache) but a rare, once-a-week one. Runs synchronously
+    at startup, same as the index fetch above; a cold cache means a real
+    multi-minute wait before the app is interactive — worth watching live
+    and revisiting as a background refresh if that proves disruptive."""
+    cache = {}
+    if os.path.exists(VENUE_CACHE_FILE):
+        age = time.time() - os.path.getmtime(VENUE_CACHE_FILE)
+        with open(VENUE_CACHE_FILE) as f:
+            cache = json.load(f)
+        if age < VENUE_CACHE_MAX_AGE:
+            print(f"Using cached venue data ({age / 3600:.1f}h old).")
+            return cache
+        print("Cached venue data is older than a week, refreshing...")
+
+    all_shows = [d for shows in artists.values() for d in shows]
+    missing = [d for d in all_shows if d["identifier"] not in cache]
+    if missing:
+        print(f"Resolving venues for {len(missing)} shows (one-time weekly cost)...")
+    for i, d in enumerate(missing):
+        identifier = d["identifier"]
+        try:
+            meta = fetch_show_metadata(identifier)
+            cache[identifier] = extract_venue(meta)
+        except Exception as e:
+            print(f"  Venue fetch failed for {identifier}: {e}")
+            cache[identifier] = None
+        if (i + 1) % 25 == 0:
+            print(f"  ...{i + 1}/{len(missing)}")
+
+    try:
+        with open(VENUE_CACHE_FILE, "w") as f:
+            json.dump(cache, f)
+    except Exception as e:
+        print("Warning: could not write venue cache:", e)
+    return cache
+
+
+SHOW_VENUES = build_venue_cache()
+
+
+def show_label(d):
+    """Date + venue for one Shows-list row — neighborhood goes on the
+    Tracks/Now Playing view instead (see draw_tracks_view), where there's
+    room for it without crowding this compact list."""
+    date = format_date_pretty(d.get("date"))
+    venue = SHOW_VENUES.get(d["identifier"])
+    return f"{date} — {venue}" if venue else date
 
 
 def draw_list():
@@ -261,85 +455,152 @@ def draw_list():
     if not items:
         return
     idx = current_index()
-    canvas = Image.new("RGB", (280, 240), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw_frame_border(draw)
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
 
-    title = "ARTISTS" if level == LEVEL_ARTISTS else selected_artist.upper()
-    draw.text((PAD, PAD), title[:22], font=font_title, fill=GOLD)
+        title = "ARTISTS" if level == LEVEL_ARTISTS else selected_artist.upper()
+        draw.text((PAD, PAD), title[:22], font=font_title, fill=GOLD)
 
-    visible = 5
-    start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
-    y = 62
-    for i in range(start, min(len(items), start + visible)):
-        is_sel = (i == idx)
-        label = items[i] if level == LEVEL_ARTISTS else items[i].get("date", "")
-        color = GOLD if is_sel else DIM
-        font = font_item_sel if is_sel else font_item
-        draw.text((PAD, y), label[:26], font=font, fill=color)
-        y += 27
+        visible = 5
+        start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
+        y = 62
+        for i in range(start, min(len(items), start + visible)):
+            is_sel = (i == idx)
+            label = items[i] if level == LEVEL_ARTISTS else show_label(items[i])
+            color = GOLD if is_sel else DIM
+            font = font_item_sel if is_sel else font_item
+            label = truncate_to_width(draw, label, font, 280 - 2 * PAD)
+            draw.text((PAD, y), label, font=font, fill=color)
+            y += 27
 
-    playing = selected_show is not None and current_proc is not None
-    tag = f"Playing: {selected_show.get('creator')}" if playing else "press to select"
-    draw.text((PAD, 214), tag[:34], font=font_meta, fill=FAINT)
+        playing = selected_show is not None and current_proc is not None
+        tag = f"Playing: {selected_show.get('creator')}" if playing else "press to select"
+        draw.text((PAD, 214), tag[:34], font=font_meta, fill=FAINT)
 
-    disp.ShowImage(canvas.rotate(90, expand=True))
+        disp.ShowImage(canvas.rotate(90, expand=True))
+
+
+TRACK_SCROLL_INTERVAL = 0.08
+TRACK_SCROLL_PX = 4
+track_title_scroll_x = 0
+track_scroll_timer = None
+
+
+def tick_track_scroll():
+    global track_title_scroll_x, track_scroll_timer
+    if level != LEVEL_TRACKS:
+        track_scroll_timer = None  # self-terminating — don't tick forever once we've left Tracks
+        return
+    track_title_scroll_x += TRACK_SCROLL_PX
+    if not overlay_active:
+        draw_tracks_view()
+    track_scroll_timer = threading.Timer(TRACK_SCROLL_INTERVAL, tick_track_scroll)
+    track_scroll_timer.daemon = True
+    track_scroll_timer.start()
+
+
+def ensure_track_scroll_running():
+    global track_scroll_timer
+    if track_scroll_timer is None:
+        track_scroll_timer = threading.Timer(TRACK_SCROLL_INTERVAL, tick_track_scroll)
+        track_scroll_timer.daemon = True
+        track_scroll_timer.start()
+
+
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width):
+    """Long track titles scroll instead of shrinking — shrinking to fit
+    (like the other lines here) makes a long title illegibly small; this
+    keeps it readable at a fixed size and lets it loop across the width
+    instead. Renders the text onto its own strip plus one blank gap, then
+    pastes a scrolling box_width-wide window of it, wrapping the window
+    across the strip's loop point for a seamless repeat instead of a jump."""
+    text_w = max(1, int(draw.textlength(text, font=font)))
+    h = line_height(font)
+    if text_w <= box_width:
+        draw.text((box_left + (box_width - text_w) / 2, y), text, font=font, fill=color)
+        return
+    ensure_track_scroll_running()
+    gap_px = box_width // 2
+    period = text_w + gap_px
+    strip = Image.new("RGB", (period, h), BG)
+    ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=color)
+    offset = track_title_scroll_x % period
+    window = Image.new("RGB", (box_width, h), BG)
+    part1 = strip.crop((offset, 0, min(offset + box_width, period), h))
+    window.paste(part1, (0, 0))
+    if part1.width < box_width:
+        part2 = strip.crop((0, 0, box_width - part1.width, h))
+        window.paste(part2, (part1.width, 0))
+    canvas.paste(window, (box_left, int(y)))
 
 
 def draw_tracks_view():
-    """Static view — no cycling animation (backlogged, see Matt's note).
-    Concert-poster style: date/artist/venue as one tightly-grouped, vertically
-    centered block, each line auto-sized as large as it can be while still
-    fitting the card's width, then an orange band footer with the raw track
-    position. Turning the Browse encoder here skips tracks directly."""
+    """Concert-poster style: date/artist/venue/track-title as one tightly-
+    grouped, vertically centered block, each of the first three lines
+    auto-sized as large as it can be while still fitting the card's width;
+    the track title scrolls instead (see draw_marquee_line) rather than
+    shrinking, since a long track name shrunk to fit would be illegible.
+    Below that, an orange band footer with the raw track position. Turning
+    the Browse encoder here skips tracks directly."""
     d = selected_show
     if d is None or not current_tracks:
         return
     idx = current_index()
-    canvas = Image.new("RGB", (280, 240), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw_frame_border(draw)
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
 
-    artist = d.get("creator") or "Unknown Artist"
-    if isinstance(artist, list):
-        artist = artist[0]
-    date_pretty = format_date_pretty(d.get("date"))
-    inner_w = 280 - 2 * PAD
+        artist = d.get("creator") or "Unknown Artist"
+        if isinstance(artist, list):
+            artist = artist[0]
+        date_pretty = format_date_pretty(d.get("date"))
+        inner_w = 280 - 2 * PAD
 
-    band_top, band_bottom = 188, 226
-    divider_y = band_top - 8
+        band_top, band_bottom = 188, 226
+        divider_y = band_top - 8
 
-    date_font = fit_text(draw, date_pretty, inner_w, max_size=20, min_size=13, weight=600)
-    artist_font = fit_text(draw, artist, inner_w, max_size=48, min_size=22, weight=800)
-    lines = [(date_pretty, date_font, GOLD)]
-    lines.append((artist, artist_font, WHITE))
-    if current_venue:
-        venue_font = fit_text(draw, current_venue, inner_w, max_size=22, min_size=14, weight=500)
-        lines.append((current_venue, venue_font, DIM))
+        date_font = fit_text(draw, date_pretty, inner_w, max_size=20, min_size=13, weight=600)
+        artist_font = fit_text(draw, artist, inner_w, max_size=48, min_size=22, weight=800)
+        lines = [(date_pretty, date_font, GOLD, False)]
+        lines.append((artist, artist_font, WHITE, False))
+        if current_venue:
+            neighborhood = get_venue_neighborhood(current_venue)
+            venue_line = f"{current_venue} · {neighborhood}" if neighborhood else current_venue
+            venue_font = fit_text(draw, venue_line, inner_w, max_size=22, min_size=14, weight=500)
+            lines.append((venue_line, venue_font, DIM, False))
+        track_title = current_tracks[idx]["title"]
+        track_font = get_font(16, weight=600)
+        lines.append((track_title, track_font, DIM, True))
 
-    gap = 4  # tight — a deliberately small gap, not a spread-out list
-    heights = [line_height(f) for _, f, _ in lines]
-    total_h = sum(heights) + gap * (len(lines) - 1)
-    zone_top, zone_bottom = PAD, divider_y - 6
-    y = zone_top + max(0, (zone_bottom - zone_top - total_h) / 2)
+        gap = 4  # tight — a deliberately small gap, not a spread-out list
+        heights = [line_height(f) for _, f, _, _ in lines]
+        total_h = sum(heights) + gap * (len(lines) - 1)
+        zone_top, zone_bottom = PAD, divider_y - 6
+        y = zone_top + max(0, (zone_bottom - zone_top - total_h) / 2)
 
-    for (text, font, color), h in zip(lines, heights):
-        w = draw.textlength(text, font=font)
-        draw.text(((280 - w) / 2, y), text, font=font, fill=color)
-        y += h + gap
+        for (text, font, color, is_track), h in zip(lines, heights):
+            if is_track:
+                draw_marquee_line(canvas, draw, text, font, y, color, PAD, inner_w)
+            else:
+                w = draw.textlength(text, font=font)
+                draw.text(((280 - w) / 2, y), text, font=font, fill=color)
+            y += h + gap
 
-    draw.line([(PAD, divider_y), (280 - PAD, divider_y)], fill=(45, 45, 45), width=1)
-    draw.rectangle([(BORDER_INSET + 2, band_top), (280 - BORDER_INSET - 2, band_bottom)], fill=ORANGE)
-    label = f"{idx + 1} of {len(current_tracks)}"
-    label_font = get_font(20, weight=700)
-    label_w = draw.textlength(label, font=label_font)
-    label_h = line_height(label_font)
-    draw.text(
-        ((280 - label_w) / 2, band_top + (band_bottom - band_top - label_h) / 2),
-        label, font=label_font, fill=WHITE,
-    )
+        draw.line([(PAD, divider_y), (280 - PAD, divider_y)], fill=(45, 45, 45), width=1)
+        draw.rectangle([(BORDER_INSET + 2, band_top), (280 - BORDER_INSET - 2, band_bottom)], fill=NOW_PLAYING_BAND)
+        label = f"{idx + 1} of {len(current_tracks)}"
+        label_font = get_font(20, weight=700)
+        label_w = draw.textlength(label, font=label_font)
+        label_h = line_height(label_font)
+        draw.text(
+            ((280 - label_w) / 2, band_top + (band_bottom - band_top - label_h) / 2),
+            label, font=label_font, fill=WHITE,
+        )
 
-    disp.ShowImage(canvas.rotate(90, expand=True))
+        disp.ShowImage(canvas.rotate(90, expand=True))
 
 
 def stop_playback():
@@ -381,13 +642,26 @@ def arm_idle_revert():
         idle_revert_timer.start()
 
 
+def watch_track_end(proc, idx):
+    """When mpg123 exits on its own (track finished, not superseded by a
+    manual skip or a new show), advance to the next track — this is what
+    was missing: nothing previously watched for a track actually ending,
+    so playback just stopped after whichever track was current."""
+    proc.wait()
+    if current_proc is proc and idx + 1 < len(current_tracks):
+        play_track(idx + 1)
+
+
 def play_track(idx):
-    global current_proc, current_track_index
-    cancel_idle_revert()
-    stop_playback()
-    current_track_index = idx
-    print(f"Playing track {idx + 1} of {len(current_tracks)}")
-    current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]])
+    global current_proc, current_track_index, track_title_scroll_x
+    with playback_lock:
+        cancel_idle_revert()
+        stop_playback()
+        current_track_index = idx
+        track_title_scroll_x = 0  # start each new track's marquee from the beginning
+        print(f"Playing track {idx + 1} of {len(current_tracks)}: {current_tracks[idx]['title']}")
+        current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
+        threading.Thread(target=watch_track_end, args=(current_proc, idx), daemon=True).start()
     if not overlay_active:
         draw_tracks_view()
 
@@ -456,16 +730,23 @@ def on_back_pressed():
         arm_idle_revert()
 
 
-def show_overlay(line1, line2, revert_after=1.5):
+def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
+    """draw_fn, if given, replaces the default line1/line2 text layout —
+    used by the volume panel below without duplicating the revert-timer
+    plumbing every overlay needs."""
     global overlay_timer, overlay_active
     overlay_active = True
 
-    canvas = Image.new("RGB", (280, 240), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw_frame_border(draw)
-    draw.text((PAD, 90), line1, font=font_np_giant, fill=GOLD)
-    draw.text((PAD, 150), line2, font=font_meta, fill=DIM)
-    disp.ShowImage(canvas.rotate(90, expand=True))
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+        if draw_fn is not None:
+            draw_fn(draw)
+        else:
+            draw.text((PAD, 90), line1, font=font_np_giant, fill=GOLD)
+            draw.text((PAD, 150), line2, font=font_meta, fill=DIM)
+        disp.ShowImage(canvas.rotate(90, expand=True))
 
     if overlay_timer is not None:
         overlay_timer.cancel()
@@ -485,13 +766,66 @@ def show_overlay(line1, line2, revert_after=1.5):
 
 VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
 
+VOLUME_PANEL_GREY = (128, 128, 128)  # "50% grey" — a literal mid-grey badge
+VOLUME_BAR_TRACK = (90, 90, 90)
+VOLUME_BAR_FILL = GOLD
+
+
+def draw_speaker_icon(draw, cx, cy, color, size=15):
+    """Speaker body + cone + two sound-wave arcs, built from primitives —
+    no icon font/asset needed for one glyph."""
+    body_w, body_h = size * 0.55, size * 0.9
+    left = cx - size * 1.3
+    draw.rectangle(
+        [left, cy - body_h / 2, left + body_w, cy + body_h / 2],
+        fill=color,
+    )
+    draw.polygon([
+        (left + body_w, cy - body_h / 2),
+        (left + body_w + size * 0.7, cy - size),
+        (left + body_w + size * 0.7, cy + size),
+        (left + body_w, cy + body_h / 2),
+    ], fill=color)
+    tip_x = left + body_w + size * 0.7
+    for r in (size * 0.55, size * 0.95):
+        draw.arc(
+            [tip_x - r * 0.2, cy - r, tip_x + r * 1.6, cy + r],
+            start=-45, end=45, fill=color, width=2,
+        )
+
+
+def draw_volume_panel(draw, vol):
+    panel_w, panel_h = 148, 116
+    px0 = (280 - panel_w) // 2
+    py0 = (240 - panel_h) // 2 - 6
+    draw.rounded_rectangle(
+        [(px0, py0), (px0 + panel_w, py0 + panel_h)],
+        radius=16, fill=VOLUME_PANEL_GREY,
+    )
+
+    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE)
+
+    bar_w = panel_w - 36
+    bar_x0 = px0 + 18
+    bar_y0 = py0 + panel_h - 30
+    bar_h = 10
+    draw.rounded_rectangle(
+        [(bar_x0, bar_y0), (bar_x0 + bar_w, bar_y0 + bar_h)],
+        radius=bar_h // 2, fill=VOLUME_BAR_TRACK,
+    )
+    fill_w = max(bar_h, round(bar_w * (vol / 100)))
+    draw.rounded_rectangle(
+        [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
+        radius=bar_h // 2, fill=VOLUME_BAR_FILL,
+    )
+
 
 def set_volume(new_volume):
     global volume
     volume = max(VOLUME_FLOOR, min(100, new_volume))
     subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
     print(f"Volume: {volume}%")
-    show_overlay(f"{volume}%", "Volume")
+    show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
 def volume_up():
@@ -503,14 +837,135 @@ def volume_down():
 
 
 def toggle_mute():
-    """Kept but not wired to the button — the Volume encoder still has no
-    VCC connected, which makes its click too noisy/unreliable to trust for
-    something as disruptive as muting. Re-wire once the wiring's fixed."""
-    pass
+    """Real implementation, but only reachable via the remote control API
+    below — the physical Volume encoder's click still isn't wired to this
+    (see on_vol_button_pressed): that encoder has no VCC connected, which
+    makes its click too noisy/unreliable to trust for something this
+    disruptive. Remote HTTP calls don't go through that noisy button at all,
+    so muting from the mirror page is safe even though the physical button
+    isn't re-wired yet."""
+    global muted, pre_mute_volume, volume
+    muted = not muted
+    if muted:
+        pre_mute_volume = volume
+        volume = 0
+    else:
+        volume = pre_mute_volume
+    subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
+    label = "Muted" if muted else "Unmuted"
+    print(label)
+    show_overlay(label, "")
 
 
 def on_vol_button_pressed():
     print("Mute disabled for now — Volume encoder VCC isn't wired yet (unreliable without it).")
+
+
+# Remote control, for the mirror viewer page — same trust-the-LAN, no-auth
+# posture as station_browser.py's control server. Runs in-process since it
+# needs direct access to the live browse/playback state.
+CONTROL_PORT = 8001
+
+
+def remote_next():
+    browse_enc.steps += 1
+    on_rotate()
+
+
+def remote_prev():
+    browse_enc.steps -= 1
+    on_rotate()
+
+
+def remote_select():
+    """Equivalent of pressing the Browse button — drills into an artist,
+    starts playing a show, or (in Tracks) does nothing, same as physical."""
+    on_browse_pressed()
+
+
+def remote_back():
+    """Equivalent of pressing the dedicated Back button — backs out a
+    level (Tracks -> Shows -> Artists)."""
+    on_back_pressed()
+
+
+def current_label():
+    """What's currently highlighted, for levels remote_select would act on
+    — Tracks already has its own now_playing/track fields below."""
+    items = current_list()
+    if not items or level == LEVEL_TRACKS:
+        return None
+    item = items[current_index()]
+    if level == LEVEL_ARTISTS:
+        return item
+    return item.get("date", "") or item.get("title", "")
+
+
+def control_state():
+    now_playing = None
+    if level == LEVEL_TRACKS and selected_show is not None:
+        artist = selected_show.get("creator") or "Unknown Artist"
+        if isinstance(artist, list):
+            artist = artist[0]
+        now_playing = artist
+    return {
+        "level": {LEVEL_ARTISTS: "artists", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}[level],
+        "highlighted": current_label(),
+        "now_playing": now_playing,
+        "track": f"{current_track_index + 1} of {len(current_tracks)}" if current_tracks else None,
+        "volume": volume,
+        "muted": muted,
+    }
+
+
+class ControlHandler(http.server.BaseHTTPRequestHandler):
+    ACTIONS = {
+        "/next": remote_next,
+        "/prev": remote_prev,
+        "/select": remote_select,
+        "/back": remote_back,
+        "/volume_up": volume_up,
+        "/volume_down": volume_down,
+        "/mute": toggle_mute,
+    }
+
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/state":
+            self._send_json(200, control_state())
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        action = self.ACTIONS.get(self.path)
+        if action is None:
+            self._send_json(404, {"error": "not found"})
+            return
+        action()
+        self._send_json(200, control_state())
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        pass  # keep console output focused on playback status, not HTTP access noise
+
+
+def start_control_server():
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", CONTROL_PORT), ControlHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
 browse_enc.when_rotated = on_rotate
@@ -520,6 +975,7 @@ vol_enc.when_rotated_clockwise = volume_up
 vol_enc.when_rotated_counter_clockwise = volume_down
 vol_btn.when_pressed = on_vol_button_pressed
 
+start_control_server()
 set_volume(volume)
 
 draw_list()

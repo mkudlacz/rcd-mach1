@@ -2,17 +2,27 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mach 1 Screen Mirror</title>
 <style>
+  * { box-sizing: border-box; }
   body { background: #111; color: #ccc; font-family: -apple-system, sans-serif;
-         display: flex; flex-direction: column; align-items: center; padding: 24px; }
-  #bar { display: flex; gap: 8px; margin-bottom: 16px; }
-  input { background: #222; color: #eee; border: 1px solid #444; padding: 6px 10px;
-          border-radius: 4px; width: 260px; font-size: 14px; }
-  button { background: #333; color: #eee; border: 1px solid #555; padding: 6px 14px;
-           border-radius: 4px; cursor: pointer; }
-  #frame { border: 2px solid #333; border-radius: 8px; image-rendering: pixelated; }
-  #status { font-size: 12px; color: #777; margin-top: 8px; }
+         display: flex; flex-direction: column; align-items: center;
+         padding: 20px 16px; }
+  #bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+         margin-bottom: 16px; width: 100%; max-width: 420px; }
+  input { background: #222; color: #eee; border: 1px solid #444; padding: 10px;
+          border-radius: 4px; font-size: 16px; flex: 1 1 200px; min-width: 0; }
+  button { background: #333; color: #eee; border: 1px solid #555; padding: 10px 16px;
+           border-radius: 4px; cursor: pointer; font-size: 15px; }
+  #frame { border: 2px solid #333; border-radius: 8px; image-rendering: pixelated;
+           width: 100%; max-width: 420px; height: auto; aspect-ratio: 280 / 240; }
+  #status { font-size: 12px; color: #777; margin-top: 8px; text-align: center; }
+  .controls-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+                  margin-top: 10px; width: 100%; max-width: 420px; }
+  .controls-row button { font-size: 20px; padding: 10px 16px; min-width: 48px; min-height: 48px; }
+  .controls-row button:disabled { opacity: 0.4; cursor: default; }
+  #ctrlStatus { font-size: 12px; color: #777; margin-top: 8px; min-height: 14px; text-align: center; }
 </style>
 </head>
 <body>
@@ -20,14 +30,29 @@
     <input id="host" placeholder="rcd-mach1.local:8000" />
     <button onclick="save()">Connect</button>
   </div>
-  <img id="frame" width="280" height="240" />
+  <img id="frame" />
   <div id="status">not connected</div>
+
+  <div class="controls-row">
+    <button data-action="back" title="Back">↩</button>
+    <button data-action="prev" title="Previous">⏮</button>
+    <button data-action="select" title="Select">✓</button>
+    <button data-action="next" title="Next">⏭</button>
+  </div>
+  <div class="controls-row">
+    <button data-action="volume_down" title="Volume down">🔉</button>
+    <button data-action="mute" title="Mute">🔇</button>
+    <button data-action="volume_up" title="Volume up">🔊</button>
+  </div>
+  <div id="ctrlStatus"></div>
 
 <script>
 const input = document.getElementById('host');
 const img = document.getElementById('frame');
 const status = document.getElementById('status');
-input.value = localStorage.getItem('mach1_mirror_host') || '';
+const ctrlStatus = document.getElementById('ctrlStatus');
+const controlButtons = document.querySelectorAll('.controls-row button');
+input.value = localStorage.getItem('mach1_mirror_host') || 'rcd-mach1.local:8000';
 
 function save() {
   localStorage.setItem('mach1_mirror_host', input.value.trim());
@@ -43,6 +68,41 @@ function tick() {
   probe.onerror = () => { status.textContent = `can't reach ${host} (is the http.server running on the Pi?)`; };
   probe.src = url;
 }
+
+// Controls talk to a separate in-process server on the app itself (port
+// 8001), not the plain http.server (port 8000) that serves the mirror image
+// — same host, different port, same trust-the-LAN posture as the mirror.
+function controlHost() {
+  const host = input.value.trim();
+  return host.split(':')[0] + ':8001';
+}
+
+async function sendControl(action) {
+  controlButtons.forEach(b => b.disabled = true);
+  ctrlStatus.textContent = '';
+  try {
+    const res = await fetch(`http://${controlHost()}/${action}`, { method: 'POST' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const state = await res.json();
+    // station_browser.py reports `station`; ia_favorites.py reports
+    // `now_playing`/`track` (once playing) or `highlighted` (while still
+    // browsing artists/shows, before Select) instead — same endpoints,
+    // different app.
+    const label = state.station
+      ? state.station
+      : state.now_playing
+        ? `${state.now_playing}${state.track ? ' — track ' + state.track : ''}`
+        : (state.highlighted ? `browsing: ${state.highlighted}` : 'nothing selected');
+    ctrlStatus.textContent = `${label} — vol ${state.volume}%${state.muted ? ' (muted)' : ''}`;
+    tick(); // pull the new frame right away instead of waiting up to 1s
+  } catch (e) {
+    ctrlStatus.textContent = `control failed: ${e.message} — is the app running on the Pi?`;
+  } finally {
+    controlButtons.forEach(b => b.disabled = false);
+  }
+}
+
+controlButtons.forEach(b => b.addEventListener('click', () => sendControl(b.dataset.action)));
 
 setInterval(tick, 1000);
 tick();

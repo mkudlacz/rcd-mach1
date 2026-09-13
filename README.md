@@ -426,6 +426,21 @@ The device's own screen and two-encoder input are never going to match the web a
 
 This directly de-risks the Browse-at-2,500-items problem below: on-device Browse doesn't have to solve full-catalog browsing by itself if remote control is the real answer for depth. It still probably wants *some* sensible on-device subset for when a phone isn't handy, just a much lower bar than "make 2,500 items scroll well with a knob."
 
+**Concrete shape, 2026-09-13 — three separable pieces hiding under "found local devices, show the mirror, maybe control it," with very different amounts of new work behind each:**
+
+1. **Mirror view in the web app — nearly free.** `mirror.py` already writes every LCD frame to `~/mirror.png`, served today by a plain `python3 -m http.server 8000` and polled by the standalone `mirror_viewer.html`. Left of the Dial's "My Radio" panel can do the identical polling `<img>` trick inline — no new device-side code required at all.
+
+2. **"Found local devices" — the discovery half has a real ceiling, worth naming before it's assumed away.** A static web app (Cloudflare Pages, no backend) cannot actually scan the LAN for devices — browsers don't expose raw UDP/multicast/mDNS browsing to JS, by design, for security reasons. What *does* already work, confirmed this session from both a Mac and an iPhone: plain `.local` mDNS hostname resolution through an ordinary `fetch()`/`<img>` request, transparently, no extra code needed. So "discovery" in practice means: try `rcd-mach1.local:8000` automatically, and fall back to a manually-entered host/IP saved in `localStorage` if that fails — exactly the "manual IP fallback" the WebSocket backlog entry below already anticipated, just reused for the mirror. True multi-device LAN scanning isn't achievable from a static web app no matter how the device-side API is designed; if that's ever genuinely needed (more than one physical device), each device would need its own configurable hostname and the app would remember a small saved list, not auto-discover one.
+
+3. **Control API — this is the actual new device-side work.** A small local endpoint on the Pi exposing:
+   - `GET /state` — the same information already computed and drawn to the LCD every frame (active app, current station/track, live/not-available status, volume, mute), just serialized as JSON instead of pixels
+   - A handful of commands matching what's already named above: play station/track by index, next/prev, volume, mute
+   - Polling `/state` once a second (same pattern the mirror already uses) is a perfectly good v1; push over WebSocket is a real upgrade later, not a requirement to ship
+
+**Two decisions this forces that are genuinely open — not defaulted here, flagging rather than picking:**
+- **Trust model.** Nothing in this project has any auth anywhere yet — SSH is password-only, the mirror server is wide open on the LAN — and that's been fine so far because everything exposed has been either read-only or physically local. A command API that can actually control playback is the first piece meaningfully more sensitive than that. Probably still fine to just trust the LAN for a v1, but that's a call worth making on purpose once, not sliding into by default.
+- **V1 control scope.** Full parity (station/track select + skip + volume + mute) vs. a smaller first cut (station select only, say). This also revives the still-unresolved shared-shell-vs-per-app-API question in Open Questions below — this feature is what actually forces that architecture decision to get made rather than deferred again.
+
 ### Open Questions — Platform Layer
 
 - [ ] Trigger gesture for the System Selector — short click or long-press of the volume encoder — not decided
@@ -436,7 +451,7 @@ This directly de-risks the Browse-at-2,500-items problem below: on-device Browse
 - [x] Queue-vs-stream shell conflict — resolved conceptually: queue-based apps use classic-iPod "play through the selected collection" behavior, no persistent queue management needed on-device (see the Playback Model note above)
 - [ ] Browse-encoder turn during NOW PLAYING as track-skip for queue-based apps — proposed, not confirmed (Left of the Dial has nothing to skip, so this only activates for apps like No Tape Left Behind)
 - [ ] What happens when a queue reaches its end — stop and return to SELECT MODE automatically, loop, or idle in NOW PLAYING? Not decided
-- [ ] The "My Radio" browser panel now needs to expose playback state and accept play-now / play-next / add-to-queue commands, not just sync favorites — a real scope increase over what's logged in Left of the Dial's own backlog. That backlog entry needs updating to match
+- [ ] The "My Radio" browser panel now needs to expose playback state, a live screen mirror, and accept play-now / play-next / add-to-queue commands, not just sync favorites — concrete shape spec'd under Remote Rich Control above (2026-09-13). Left of the Dial's own backlog entry updated to match; still open there: trust model for the command API, and exact v1 control scope
 - [ ] Is the device software actually structured as a shared shell (encoders, playback, BT, WiFi, the generic treetop→list→select→now-playing pattern) with pluggable per-app modules (content index, three tiers, theme, remote-control API), or is that too ambitious for a v1 build? Not decided — this is a real software architecture commitment, not just a UI one
 
 ### Future App Modules

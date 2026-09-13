@@ -1,0 +1,17 @@
+[Unit]
+Description=Mach 1 Mirror HTTP Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rcd_admin
+WorkingDirectory=/home/rcd_admin
+ExecStart=/usr/bin/python3 -m http.server 8000
+# No auto-restart for now, by design — if it crashes, it crashes once and
+# stays stopped, rather than looping. Revisit once a few real boots have
+# proven it stable.
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

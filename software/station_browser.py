@@ -15,6 +15,7 @@ import threading
 import datetime
 import time
 import json
+import http.server
 import urllib.request
 import urllib.parse
 from zoneinfo import ZoneInfo
@@ -164,6 +165,13 @@ vol_btn = Button(26, bounce_time=0.15)
 current_proc = None
 playing_index = None
 stream_confirmed = False  # internal only, not shown — has this connection format-locked yet? (for the hang-timeout check)
+# Guards the stop-old/start-new sequence in play_selected(). Without it, the
+# auto-tune Timer thread and a browse-button press can call play_selected()
+# concurrently (Timer.cancel() only works before it fires, not once it's
+# running) and each spawn its own mpg123 process, leaving one orphaned and
+# still playing — the "two streams at once" bug. Serializing here means the
+# second call always waits for the first's old stream to actually die first.
+playback_lock = threading.Lock()
 volume = 75
 pre_mute_volume = 75
 muted = False
@@ -399,25 +407,26 @@ def mark_not_available(proc):
 def play_selected():
     global current_proc, playing_index, revert_timer, stream_confirmed
     global stream_failed, tune_timeout_timer
-    call, _, _, _, url = current_station()
-    cancel_auto_tune()
-    stop_playback()
-    print(f"Playing: {call}")
-    stream_confirmed = False
-    stream_failed = False
-    current_proc = subprocess.Popen(
-        ["mpg123", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, bufsize=1,
-    )
-    threading.Thread(target=watch_stream_start, args=(current_proc,), daemon=True).start()
-    cancel_tune_timeout()
-    tune_timeout_timer = threading.Timer(TUNE_TIMEOUT_SECONDS, check_tune_timeout, args=(current_proc,))
-    tune_timeout_timer.daemon = True
-    tune_timeout_timer.start()
-    playing_index = browse_enc.steps % len(STATIONS)
-    if revert_timer is not None:
-        revert_timer.cancel()
-        revert_timer = None
+    with playback_lock:
+        call, _, _, _, url = current_station()
+        cancel_auto_tune()
+        stop_playback()
+        print(f"Playing: {call}")
+        stream_confirmed = False
+        stream_failed = False
+        current_proc = subprocess.Popen(
+            ["mpg123", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        )
+        threading.Thread(target=watch_stream_start, args=(current_proc,), daemon=True).start()
+        cancel_tune_timeout()
+        tune_timeout_timer = threading.Timer(TUNE_TIMEOUT_SECONDS, check_tune_timeout, args=(current_proc,))
+        tune_timeout_timer.daemon = True
+        tune_timeout_timer.start()
+        playing_index = browse_enc.steps % len(STATIONS)
+        if revert_timer is not None:
+            revert_timer.cancel()
+            revert_timer = None
     draw_card()
 
 
@@ -519,10 +528,104 @@ vol_enc.when_rotated_clockwise = volume_up
 vol_enc.when_rotated_counter_clockwise = volume_down
 vol_btn.when_pressed = toggle_mute
 
+
+# Remote control, for the mirror viewer page — trust-the-LAN, no auth, same
+# posture as the mirror's own http.server. Runs in-process (not a separate
+# service) since it needs direct access to the live encoder/playback state.
+CONTROL_PORT = 8001
+
+
+def remote_next():
+    browse_enc.steps += 1
+    play_selected()
+
+
+def remote_prev():
+    browse_enc.steps -= 1
+    play_selected()
+
+
+def remote_select():
+    """Equivalent of the Browse button. Redundant with next/prev (which
+    already play immediately, unlike ia_favorites' select/drill-in model)
+    but included so the shared mirror page has the same button set on
+    either app — lets you replay the current station without moving."""
+    play_selected()
+
+
+def remote_back():
+    """No station hierarchy to back out of here (flat list) — a no-op,
+    present only so the shared mirror page's Back button doesn't 404."""
+    pass
+
+
+def control_state():
+    call, _, _, _, _ = current_station()
+    return {
+        "station": call,
+        "live": stream_confirmed,
+        "failed": stream_failed,
+        "volume": volume,
+        "muted": muted,
+    }
+
+
+class ControlHandler(http.server.BaseHTTPRequestHandler):
+    ACTIONS = {
+        "/next": remote_next,
+        "/prev": remote_prev,
+        "/select": remote_select,
+        "/back": remote_back,
+        "/volume_up": volume_up,
+        "/volume_down": volume_down,
+        "/mute": toggle_mute,
+    }
+
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/state":
+            self._send_json(200, control_state())
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        action = self.ACTIONS.get(self.path)
+        if action is None:
+            self._send_json(404, {"error": "not found"})
+            return
+        action()
+        self._send_json(200, control_state())
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        pass  # keep console output focused on playback status, not HTTP access noise
+
+
+def start_control_server():
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", CONTROL_PORT), ControlHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 set_volume(volume)
 draw_card()
 start_ticker()
 threading.Thread(target=prefetch_all_weather, daemon=True).start()
+start_control_server()
+play_selected()  # auto-play the first station on boot — don't make someone nudge the dial to hear anything
 print("Browse: turn to browse, press to play. Volume: turn to adjust, press to mute. Ctrl+C to quit.")
 
 try:
