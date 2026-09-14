@@ -1,8 +1,27 @@
 #!/usr/bin/env python3
-"""Browse Left of the Dial's preset stations with the Browse encoder,
-click to play through the WM8960 HAT via mpg123; Volume encoder adjusts
-output level via ALSA, click toggles mute. Landscape card-style display
-matching the web app's tile design. Not the real app — a bring-up test."""
+"""Left of the Dial tuner — browse Left of the Dial's stations with the
+Browse encoder, click to play through the WM8960 HAT via mpg123; Volume
+encoder adjusts output level via ALSA, click toggles mute. Landscape
+card-style display matching the web app's tile design.
+
+Four lists live behind the Browse menu (short-press Back, from anywhere),
+in this order:
+  - Presets — the fixed 15-station lineup (stations.json), cards.
+  - All Stations — the full ~108-station Left of the Dial roster
+    (stations_all.json, mirrored from the web app's own station DB), an
+    iPod-style list; clicking a station opens a detail view (its own
+    web-app data plus Listen / Star actions).
+  - Discover — Near Me (needs HOME_LOCATION set, see below), Type
+    (College/Public/Community/Freeform), and Region, each a tag-filtered
+    subset of All Stations reusing that same list/Detail screen.
+  - Starred — any station the user has starred (★ on Now Playing, filled
+    when starred), cards, same style as Presets.
+Back out of any menu/list screen (Browse itself, All Stations, Discover,
+a filtered list, Detail) pops one level, Finder-column-view style; from a
+Now Playing screen (Presets/Starred) it's always a hard reset straight to
+Browse instead. A long press of Back hands the device back to
+launcher_server.py (same clean exit the mirror's own Stop button
+triggers) — a physical way to switch apps without needing a phone."""
 import os
 import sys
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
@@ -10,32 +29,204 @@ from lib import LCD_1inch69
 from PIL import Image, ImageDraw, ImageFont
 from gpiozero import RotaryEncoder, Button
 from signal import pause
+import signal
+import random
 import subprocess
 import threading
 import datetime
 import time
 import json
+import math
 import http.server
 import urllib.request
 import urllib.parse
 from zoneinfo import ZoneInfo
 
+SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # Station data lives in stations.json (next to this script), not hardcoded
 # here — edit it with stations_editor.html rather than by hand, so the three
 # structures below never drift out of sync with each other.
-STATIONS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stations.json")
+STATIONS_PATH = os.path.join(SOFTWARE_DIR, "stations.json")
 with open(STATIONS_PATH) as f:
-    _station_data = json.load(f)
+    PRESET_STATIONS = json.load(f)  # [{call, freq, org, city_state, url, timezone, lat, lon}, ...]
 
-# (call, freq, org, city_state, url)
-STATIONS = [(s["call"], s["freq"], s["org"], s["city_state"], s["url"]) for s in _station_data]
+# The full Left of the Dial roster, mirrored from the web app's own `const
+# DB` in index.html (2026-09-13) — not hand-maintained here; re-run the
+# extraction if the web app's list changes. No timezone/lat/lon (the web
+# app doesn't pre-store those either — it geocodes city/state on demand via
+# Open-Meteo's geocoding API, same thing this file does below).
+ALL_STATIONS_PATH = os.path.join(SOFTWARE_DIR, "stations_all.json")
+with open(ALL_STATIONS_PATH) as f:
+    ALL_STATIONS = sorted(json.load(f), key=lambda s: s["call"])
 
-# Station-local timezone, by call letters.
-STATION_TZ = {s["call"]: s["timezone"] for s in _station_data}
+# Merged lookup, field-level: a preset's own timezone/lat/lon (hand-set,
+# accurate) wins over anything geocoded, but Browse-only fields (genre,
+# tags, site, donate, rss) survive since presets' own dicts don't carry
+# those keys at all — dict.update() only overwrites keys it actually has.
+STATIONS_BY_CALL = {}
+for _s in ALL_STATIONS:
+    STATIONS_BY_CALL[_s["call"]] = dict(_s)
+for _s in PRESET_STATIONS:
+    STATIONS_BY_CALL.setdefault(_s["call"], {}).update(_s)
 
-# Station city coordinates, hardcoded in stations.json rather than geocoded —
-# one less network round-trip and one less thing that can return a wrong match.
-STATION_COORDS = {s["call"]: (s["lat"], s["lon"]) for s in _station_data}
+# Favorites — any station, preset or Browse, the user has starred. An
+# ordered list, not a set — Starred has its own user-orderable list view
+# (Matt 2026-09-13), so insertion/reorder order has to survive, not just
+# membership. Persisted so it survives restarts. Starts empty.
+FAVORITES_PATH = os.path.join(SOFTWARE_DIR, "favorites.json")
+try:
+    with open(FAVORITES_PATH) as f:
+        favorite_calls = list(json.load(f))
+except FileNotFoundError:
+    favorite_calls = []
+
+
+def save_favorites():
+    with open(FAVORITES_PATH, "w") as f:
+        json.dump(favorite_calls, f, indent=2)
+
+
+def toggle_favorite(call):
+    if call in favorite_calls:
+        favorite_calls.remove(call)
+    else:
+        favorite_calls.append(call)  # new stars land at the end — Reorder handles moving them
+    save_favorites()
+
+
+def reorder_favorite(call, new_index):
+    """Moves an already-starred station to a new 0-based position in the
+    Starred order."""
+    if call not in favorite_calls:
+        return
+    favorite_calls.remove(call)
+    new_index = max(0, min(new_index, len(favorite_calls)))
+    favorite_calls.insert(new_index, call)
+    save_favorites()
+
+
+def favorite_stations():
+    return [STATIONS_BY_CALL[c] for c in favorite_calls if c in STATIONS_BY_CALL]
+
+
+# Geocode cache for Browse/Favorites stations that aren't one of the 15
+# presets (which already ship hand-set lat/lon/timezone in stations.json).
+# Permanent, purely-incremental — a station's city doesn't move, so once
+# resolved it never needs to be refreshed (the same lesson learned the hard
+# way on ia_favorites.py's venue cache the same day this was built).
+GEO_CACHE_PATH = os.path.join(SOFTWARE_DIR, "station_geo_cache.json")
+try:
+    with open(GEO_CACHE_PATH) as f:
+        _geo_cache = json.load(f)
+except FileNotFoundError:
+    _geo_cache = {}
+
+
+def save_geo_cache():
+    with open(GEO_CACHE_PATH, "w") as f:
+        json.dump(_geo_cache, f, indent=2)
+
+
+def get_station_coords(call):
+    s = STATIONS_BY_CALL.get(call)
+    if s and s.get("lat") is not None:
+        return (s["lat"], s["lon"])
+    cached = _geo_cache.get(call)
+    return (cached["lat"], cached["lon"]) if cached else None
+
+
+def get_station_tz(call):
+    s = STATIONS_BY_CALL.get(call)
+    if s and s.get("timezone"):
+        return s["timezone"]
+    cached = _geo_cache.get(call)
+    return cached["timezone"] if cached else "UTC"
+
+
+def geocode_station(call):
+    """Same geocoding provider the web app itself uses for its map tiles
+    (Open-Meteo's geocoding API) — one less new dependency, and it already
+    returns a timezone alongside lat/lon in one call."""
+    station = STATIONS_BY_CALL.get(call)
+    if not station:
+        return None
+    city = station["city_state"].split(",")[0].strip()
+    try:
+        url = ("https://geocoding-api.open-meteo.com/v1/search?name="
+               + urllib.parse.quote(city) + "&count=5&language=en&format=json")
+        with urllib.request.urlopen(url, timeout=10) as r:
+            data = json.load(r)
+        results = data.get("results") or []
+        match = next((r for r in results if r.get("country_code") == "US"), None)
+        if match:
+            entry = {"lat": match["latitude"], "lon": match["longitude"],
+                     "timezone": match.get("timezone") or "UTC"}
+            _geo_cache[call] = entry
+            save_geo_cache()
+            return entry
+    except Exception as e:
+        print(f"Geocode failed for {call}: {e}")
+    return None
+
+
+def ensure_geo_fresh(call):
+    if get_station_coords(call) is not None:
+        return
+    def _resolve():
+        geocode_station(call)
+        if not overlay_active:
+            render()
+    threading.Thread(target=_resolve, daemon=True).start()
+
+
+# Near Me — asked for by Matt 2026-09-13, still pending his answer on
+# where the device actually lives. None until then: Near Me shows an
+# empty list rather than guessing (a wrong guess would just be actively
+# misleading, not merely absent, so there's no safe fallback here).
+HOME_LOCATION = None  # (lat, lon) once set
+NEAR_ME_RADIUS_MILES = 100
+
+
+def haversine_miles(a, b):
+    lat1, lon1 = a
+    lat2, lon2 = b
+    r = 3958.8  # Earth radius, miles
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    h = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlambda / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def stations_near_me():
+    if HOME_LOCATION is None:
+        return []
+    results = []
+    for s in ALL_STATIONS:
+        coords = get_station_coords(s["call"])
+        if coords is None:
+            continue  # not geocoded yet — prefetch_all_geo() is still working through the roster
+        dist = haversine_miles(HOME_LOCATION, coords)
+        if dist <= NEAR_ME_RADIUS_MILES:
+            results.append((dist, s))
+    results.sort(key=lambda x: x[0])
+    return [s for _, s in results]
+
+
+def prefetch_all_geo():
+    """Background pass over the full ~108-station roster at startup, not
+    just whatever's been played/viewed — Near Me needs a distance for
+    every station up front, unlike the existing lazy per-station geocode
+    (ensure_geo_fresh) which only ever resolves one on demand as it's
+    displayed. Feeds the same permanent station_geo_cache.json either
+    way, so this is a one-time cost per station across the cache's
+    lifetime, not per boot."""
+    for s in ALL_STATIONS:
+        if get_station_coords(s["call"]) is None:
+            geocode_station(s["call"])
+            time.sleep(0.2)  # a light throttle — polite to Open-Meteo's free geocoding endpoint
+
 
 # WMO weather codes, per Open-Meteo's own documented table — not exhaustive,
 # unmapped codes just show a dash rather than a wrong guess.
@@ -54,11 +245,11 @@ WEATHER_REFRESH_SECONDS = 1800  # 30 min — weather/sunset don't need to be fre
 
 
 def fetch_weather(call):
-    coords = STATION_COORDS.get(call)
+    coords = get_station_coords(call)
     if not coords:
         return None
     lat, lon = coords
-    tz_name = STATION_TZ.get(call, "UTC")
+    tz_name = get_station_tz(call)
     url = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat}&longitude={lon}"
@@ -71,7 +262,7 @@ def fetch_weather(call):
         temp = round(data["current"]["temperature_2m"])
         condition = WEATHER_CODE_TEXT.get(data["current"]["weather_code"], "—")
         sunset_dt = datetime.datetime.fromisoformat(data["daily"]["sunset"][0])
-        sunset_big = sunset_dt.strftime("%I:%M").lstrip("0")
+        sunset_big = sunset_dt.strftime("%I:%M %p").lstrip("0")
         return {"temp": f"{temp}°F", "condition": condition, "sunset": sunset_big}
     except Exception as e:
         print(f"Weather fetch failed for {call}: {e}")
@@ -83,18 +274,19 @@ def refresh_weather(call):
     if result:
         WEATHER_CACHE[call] = {**result, "fetched_at": time.time()}
         if not overlay_active:
-            draw_card()
+            render()
 
 
 def ensure_weather_fresh(call):
+    ensure_geo_fresh(call)  # weather can't resolve without coords first
     cached = WEATHER_CACHE.get(call)
     if cached is None or (time.time() - cached["fetched_at"]) > WEATHER_REFRESH_SECONDS:
         threading.Thread(target=refresh_weather, args=(call,), daemon=True).start()
 
 
 def prefetch_all_weather():
-    for entry in STATIONS:
-        refresh_weather(entry[0])
+    for s in PRESET_STATIONS:
+        refresh_weather(s["call"])
 
 
 FONT_PATH = '/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python/Font/Inter.ttf'
@@ -115,16 +307,23 @@ def inter(size, weight=400, opsz=32):
 
 
 font_call = inter(52, weight=800)
+font_call2 = inter(34, weight=800)  # detail view's smaller header call sign
 font_freq = inter(20, weight=600)
 font_org = inter(22, weight=500)
 font_city = inter(18, weight=400)
 font_meta = inter(15, weight=400)
 font_status = inter(16, weight=600)
 font_widget_big = inter(24, weight=700)
+font_widget_suffix = inter(12, weight=700)  # AM/PM, 50% of font_widget_big
 font_widget_small = inter(13, weight=400)
 font_local_time = inter(40, weight=800)
+font_row = inter(19, weight=500)       # menu/browse list, unselected row
+font_row_sel = inter(22, weight=700)   # menu/browse list, highlighted row
+font_fav = inter(28, weight=700)          # ★ filled, starred
+font_fav_outline = inter(28, weight=400)  # ☆ outline, unstarred — lighter weight
+font_banner = inter(12, weight=700)       # Now Playing's "which list" tab
+font_pill = inter(12, weight=700)         # Live/Not available pill — 15% down from 14 (Matt 2026-09-14)
 
-LIVE_ORANGE = (214, 122, 40)
 WIDGET_BORDER_COLOR = (50, 50, 50)
 
 display_lock = threading.Lock()  # only one thread may draw+push a frame at a time
@@ -132,6 +331,37 @@ display_lock = threading.Lock()  # only one thread may draw+push a frame at a ti
 PAD = 18
 BORDER_COLOR = (48, 44, 34)
 BORDER_INSET = 8
+
+# Now Playing's "which list" breadcrumb — plain text showing the whole
+# path (not just the immediate parent), e.g. "Discover | By Region |
+# Mid-Atlantic" with the last segment gold and the rest grey, both dimmed
+# to ~70% opacity against the card background (Matt 2026-09-14). It gets
+# its own extra left margin (NAV_LEFT_PAD), just for that row — every
+# other row still starts flush at PAD. A thin divider sits clear of the
+# text's own ink underneath it (full width, not indented — it's a rule,
+# not part of the text), then the frequency dial sits well clear of the
+# divider, then the call letter row right under the dial with its own,
+# tighter gap.
+BREADCRUMB_Y = PAD
+NAV_LEFT_PAD = PAD + 8
+DIVIDER_Y = BREADCRUMB_Y + 17
+DIAL_GAP_TOP = 7       # divider -> dial
+DIAL_Y = DIVIDER_Y + DIAL_GAP_TOP
+DIAL_BOX_H = 18
+DIAL_GAP_BOTTOM = 4    # dial -> call letter row
+CONTENT_TOP = DIAL_Y + DIAL_BOX_H + DIAL_GAP_BOTTOM
+# Trimmed back from a more generous round (Matt 2026-09-14: "the widgets
+# are right on top of it [the card's own drawn border]") — on a 240px-tall
+# canvas the top spacing and the bottom widget row are drawing from the
+# same finite budget; giving the bottom row real clearance from
+# BORDER_INSET meant taking a few px back from up here.
+
+
+def dim(color, alpha):
+    """Blend `color` toward the card background at `alpha` opacity —
+    PIL draws flat RGB with no real alpha, so a dimmed text color is
+    just precomputed as a mix with BG."""
+    return tuple(int(c * alpha + bg * (1 - alpha)) for c, bg in zip(color, BG))
 
 
 def draw_frame_border(draw):
@@ -141,12 +371,99 @@ def draw_frame_border(draw):
     )
 
 
-def draw_widget_box(draw, x, y, w, h, big_text, small_text):
+def draw_widget_box(draw, x, y, w, h, big_text, small_text, big_suffix=None, big_font=None, small_font=None):
     """A small bordered sub-panel — a 'widget' nested inside the card's own
-    frame — big number/label on top, smaller caption beneath."""
+    frame — big number/label on top, smaller caption beneath. big_suffix
+    (AM/PM) renders at half the big text's size, right after it — Matt
+    2026-09-13. big_font/small_font let each line independently use a
+    smaller face for a longer-text kind (format/genre, each auto-sized
+    off its own string length — Matt 2026-09-14) without a separate box
+    layout; both lines are truncated defensively either way so nothing
+    can overflow the box."""
+    bf = big_font or font_widget_big
+    sf = small_font or font_widget_small
+    inner_w = w - 20
+    big_text = truncate_to_width(draw, big_text, bf, inner_w)
+    small_text = truncate_to_width(draw, small_text, sf, inner_w)
     draw.rounded_rectangle([(x, y), (x + w, y + h)], radius=8, outline=WIDGET_BORDER_COLOR, width=1)
-    draw.text((x + 10, y + 6), big_text, font=font_widget_big, fill=DIM)
-    draw.text((x + 10, y + 34), small_text, font=font_widget_small, fill=DIM)
+    draw.text((x + 10, y + 6), big_text, font=bf, fill=DIM)
+    if big_suffix:
+        big_w = draw.textlength(big_text, font=bf)
+        draw.text((x + 10 + big_w + 3, y + 16), big_suffix, font=font_widget_suffix, fill=DIM)
+    draw.text((x + 10, y + 34), small_text, font=sf, fill=DIM)
+
+
+
+
+DIAL_MIN_MHZ = 88.0
+DIAL_MAX_MHZ = 108.0
+
+
+def parse_freq_mhz(freq_str):
+    try:
+        return float(freq_str.split()[0])
+    except (ValueError, IndexError, AttributeError):
+        return None
+
+
+DIAL_REF_MHZ = (88, 92, 96, 100, 104)
+DIAL_REF_COLOR = (190, 190, 190)
+
+
+def mhz_to_dial_x(mhz, ax0, ax1):
+    return ax0 + (mhz - DIAL_MIN_MHZ) / (DIAL_MAX_MHZ - DIAL_MIN_MHZ) * (ax1 - ax0)
+
+
+def draw_dial_box(draw, y, h, playing_freq_str, tuning_mhz=None):
+    """The frequency dial, in its own bordered box — same container
+    style as the widgets lower on the card, sitting right under the
+    breadcrumb divider (Matt 2026-09-14, moved back here after a round
+    between city/state and the widgets). White reference ticks at
+    88/92/96/100/104, same as the LOTD web app's own dial; a tick for
+    every station in whatever list is currently playing's parent, at
+    its real frequency position, the playing station's own tick picked
+    out in red (not gold, to read as the "tuned" indicator distinct
+    from every other gold accent on the card).
+
+    tuning_mhz, when given, means a new tune is still "bouncing" —
+    instead of marking any station's own tick as the tuned one, a free
+    red needle floats at tuning_mhz, unattached to any tick (an old
+    analog radio's searching motion — Matt 2026-09-14). No station
+    reads as tuned while that's happening; it settles once tuning_mhz
+    goes back to None."""
+    x0, x1 = PAD, 280 - PAD
+    draw.rounded_rectangle([(x0, y), (x1, y + h)], radius=8, outline=WIDGET_BORDER_COLOR, width=1)
+    mid_y = y + h / 2
+    inset = 10
+    ax0, ax1 = x0 + inset, x1 - inset
+
+    for ref_mhz in DIAL_REF_MHZ:
+        rx = mhz_to_dial_x(ref_mhz, ax0, ax1)
+        draw.line([(rx, y + 3), (rx, y + h - 3)], fill=DIAL_REF_COLOR, width=1)
+
+    playing_mhz = None if tuning_mhz is not None else parse_freq_mhz(playing_freq_str)
+    for s in current_station_list():
+        mhz = parse_freq_mhz(s.get("freq", ""))
+        if mhz is None or not (DIAL_MIN_MHZ <= mhz <= DIAL_MAX_MHZ):
+            continue
+        px = mhz_to_dial_x(mhz, ax0, ax1)
+        is_playing = playing_mhz is not None and abs(mhz - playing_mhz) < 0.05
+        if is_playing:
+            draw.line([(px, mid_y - 6), (px, mid_y + 6)], fill=DIAL_NEEDLE_RED, width=2)
+        else:
+            draw.line([(px, mid_y - 4), (px, mid_y + 4)], fill=(110, 100, 60), width=1)
+
+    if tuning_mhz is not None:
+        px = mhz_to_dial_x(tuning_mhz, ax0, ax1)
+        draw.line([(px, mid_y - 6), (px, mid_y + 6)], fill=DIAL_NEEDLE_RED, width=2)
+
+
+def truncate_to_width(draw, text, font, max_width):
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    while text and draw.textlength(text + "…", font=font) > max_width:
+        text = text[:-1]
+    return text + "…"
 
 
 disp = LCD_1inch69.LCD_1inch69()
@@ -159,12 +476,51 @@ disp = mirror.wrap(disp)
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1)
 
+# WM8960 HAT's spare "Custom buttons" pin (GPIO17 / physical pin 11) — same
+# physical Back button ia_favorites.py already wires up. hold_time=0.6
+# drives the long-press-to-exit-to-launcher gesture below — this is
+# actually the same idea the old paused launcher.py's 5s hold-to-exit
+# gesture was going for, just a shorter, snappier hold.
+back_btn = Button(17, bounce_time=0.15, hold_time=0.6)
+
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_btn = Button(26, bounce_time=0.15)
 
 current_proc = None
-playing_index = None
+playing_call = None  # call sign of whatever's actually streaming, or None before first boot-play
 stream_confirmed = False  # internal only, not shown — has this connection format-locked yet? (for the hang-timeout check)
+stream_confirmed_at = None  # timestamp stream_confirmed flipped True
+pill_ready_at = None  # stream_confirmed_at + a random 2-4s — when the signal orb is allowed to appear
+PILL_DELAY_MIN = 2.0
+PILL_DELAY_MAX = 4.0
+LIVE_BLUE = (110, 185, 255)     # the Live pill's border/text
+SIGNAL_RED = (214, 90, 70)      # the Not available pill's border/text
+DIAL_NEEDLE_RED = (206, 66, 52)  # the tuned station's own tick in the dial
+
+# Old-radio "searching" bounce: while a new station is connecting, the red
+# needle jitters randomly near the target frequency instead of sitting
+# dead-still on it, and the call letters go grey until the stream actually
+# confirms — same visual language an old analog tuner gives you while
+# you're dialing it in (Matt 2026-09-14). tuning_display_mhz is the
+# needle's current (randomized) position; None means "not bouncing, show
+# the real thing" — either settled onto the true frequency after the
+# window ends, or never started.
+tuning_bounce_until = None
+tuning_target_mhz = None
+tuning_range_mhz = None
+tuning_display_mhz = None
+bounce_timer = None
+TUNE_BOUNCE_MIN = 0.5
+TUNE_BOUNCE_MAX = 1.0
+TUNE_BOUNCE_PCT_MIN = 0.012   # the jitter range is +/- this fraction of the target freq...
+TUNE_BOUNCE_PCT_MAX = 0.025   # ...picked randomly per tune, so it doesn't feel mechanical
+BOUNCE_TICK = 0.12
+# Set True the instant shutdown begins (remote_kill, or the KeyboardInterrupt
+# handler at the bottom) and checked by every background thread/timer before
+# it touches the display or spawns a process — same fix as ia_favorites.py's,
+# after a confirmed live bug there: a background watcher firing during
+# shutdown spawned a new mpg123 process that nothing was left to clean up.
+shutting_down = False
 # Guards the stop-old/start-new sequence in play_selected(). Without it, the
 # auto-tune Timer thread and a browse-button press can call play_selected()
 # concurrently (Timer.cancel() only works before it fires, not once it's
@@ -185,65 +541,277 @@ ticker_timer = None
 overlay_active = False
 
 
+# ─────────────────────────────────────────────────────────────
+# Mode / hierarchy
+#
+# One Now Playing mode, not a separate mode per source — what it shows
+# and what the dial browses is entirely driven by playing_list_kind/ref
+# ("presets" / "starred" / "all" / "filtered"+ref), not by which screen
+# you happened to launch it from. That's what makes all of this fall out
+# consistently (Matt 2026-09-13):
+#   - the "which list" banner on Now Playing is just that value, displayed;
+#   - turning the dial there always browses that same parent list, for
+#     every source, not just Presets/Starred like it used to;
+#   - Back from Now Playing goes to that exact parent (Browse-treetop for
+#     Presets/Starred, since they have no separate list screen of their
+#     own; the actual list screen for All Stations/a Discover filtered
+#     list), positioned whereever the playing station currently sits in
+#     it — recomputed fresh each time, not a stale snapshot, so it stays
+#     correct even after skipping around within Now Playing.
+# Treetop/Browse/Detail/Discover/FacetValues are "list" modes (turn moves
+# a highlight, click drills in — no auto-tune).
+# ─────────────────────────────────────────────────────────────
+MODE_NOW_PLAYING = "now_playing"
+MODE_TREETOP = "treetop"
+MODE_BROWSE = "browse"
+MODE_DETAIL = "detail"
+MODE_REORDER = "reorder"
+MODE_DISCOVER = "discover"
+MODE_STARRED_MENU = "starred_menu"
+MODE_FACET_VALUES = "facet_values"
+mode = MODE_NOW_PLAYING
+
+playing_list_kind = "presets"  # "presets" | "list" (All Stations, Starred, or a Discover filter — all the same shape)
+playing_list_ref = None        # (title, items) when kind == "filtered"
+playing_breadcrumb = ["Presets"]  # the whole path, e.g. ["Discover", "Region", "Mid-Atlantic"] — captured
+                                   # at tune time (see tune_call/enter_presets), not derived live from nav_stack,
+                                   # since nav_stack can drift if the user wanders elsewhere without re-tuning
+
+detail_station = None
+
+TREETOP_ITEMS = ["Presets", "Discover", "All Stations", "Starred"]
+
+# Discover: Near Me (needs a home location — see HOME_LOCATION below) plus
+# two tag-based facets. Genre deliberately left out (Matt 2026-09-13:
+# thinner, more overlapping data than Type/Region). Values and the tags
+# behind them come straight from the web app's own station DB (see
+# stations_all.json) — Type values match the tag strings exactly; Region
+# groups the DB's finer-grained regional tags into fewer, more evenly
+# sized buckets than a raw state-by-state list would give (35 states, 14
+# of them with exactly one station — too sparse for a dial-driven list).
+DISCOVER_ITEMS = ["Near Me", "Format", "Region"]
+STARRED_MENU_ITEMS = ["All Starred", "Format", "Region"]
+TYPE_VALUES = ["College", "Public", "Community", "Freeform"]
+REGION_VALUES = ["New England", "Midwest", "California/Bay Area", "Mid-Atlantic",
+                 "Southeast", "Pacific NW", "Mountain West", "Southwest"]
+REGION_TAGS = {
+    "New England": ["new england"],
+    "Midwest": ["midwest"],
+    "California/Bay Area": ["california", "bay area"],
+    "Mid-Atlantic": ["mid-atlantic"],
+    "Southeast": ["southeast"],
+    "Pacific NW": ["pacific northwest"],
+    "Mountain West": ["mountain west"],
+    "Southwest": ["southwest"],
+}
+active_facet = None          # "format" or "region", while in MODE_FACET_VALUES
+facet_scope = "all"          # "all" (Discover, scoped to ALL_STATIONS) or "starred" (Starred's own facets)
+active_browse_list = ("ALL STATIONS", ALL_STATIONS)  # (title, items) shown by MODE_BROWSE — always set while in that mode; title all-caps, matching every other list screen's title
+PLAY_ALL_SENTINEL = {"_play_all": True}  # synthetic first row on a facet-filtered list — see browse_show_play_all()
+
+# Navigation stack for the menu/list side of the app (Browse treetop, All
+# Stations, Detail, Discover, Discover's facet-value lists). Each "drill
+# forward" push_nav()'s the screen being left; Back pops one frame,
+# Finder-column-view style. Now Playing doesn't push/pop here at all —
+# leaving it is handled separately by leave_now_playing(), which always
+# derives its destination fresh from playing_list_kind/ref/playing_call
+# rather than a stack snapshot (see the Mode/hierarchy note above).
+nav_stack = []
+
+
+def push_nav():
+    nav_stack.append((mode, browse_enc.steps))
+
+
+def browse_show_play_all():
+    """Every MODE_BROWSE list gets a Play All row — including the root
+    All Stations/Starred lists, not just facet-filtered results (Matt
+    2026-09-13: "All stations and All starred listed do not have Play
+    all options at the top" — corrected from an earlier, narrower
+    reading)."""
+    return bool(active_browse_list)
+
+
+def current_station_list():
+    if mode == MODE_NOW_PLAYING:
+        if playing_list_kind == "presets":
+            return PRESET_STATIONS
+        if playing_list_kind == "list":
+            return playing_list_ref[1] if playing_list_ref else []
+        return []
+    if mode == MODE_BROWSE:
+        items = active_browse_list[1] if active_browse_list else []
+        return [PLAY_ALL_SENTINEL] + items if browse_show_play_all() else items
+    return []
+
+
 def current_station():
-    return STATIONS[browse_enc.steps % len(STATIONS)]
+    items = current_station_list()
+    return items[browse_enc.steps % len(items)] if items else None
+
+
+BREADCRUMB_ALPHA = 0.7
+
+
+def draw_now_playing_breadcrumb(draw, segments):
+    """Plain text showing the whole path that led to what's playing, not
+    just the immediate parent, e.g. "Discover | By Region | Mid-Atlantic"
+    — every segment but the last in grey, the last (the actual parent
+    list) in gold, both dimmed to BREADCRUMB_ALPHA (Matt 2026-09-14). A
+    thin divider runs underneath, back after a brief removal. The text
+    gets its own extra left margin (NAV_LEFT_PAD) — just this row, not
+    the rest of the card (Matt 2026-09-14)."""
+    if segments:
+        cx = NAV_LEFT_PAD
+        for i, seg in enumerate(segments):
+            is_last = i == len(segments) - 1
+            fill = dim(GOLD, BREADCRUMB_ALPHA) if is_last else dim(DIM, BREADCRUMB_ALPHA)
+            draw.text((cx, BREADCRUMB_Y), seg, font=font_banner, fill=fill)
+            cx += draw.textlength(seg, font=font_banner)
+            if not is_last:
+                draw.text((cx, BREADCRUMB_Y), "  |  ", font=font_banner, fill=dim((60, 60, 60), BREADCRUMB_ALPHA))
+                cx += draw.textlength("  |  ", font=font_banner)
+    draw.line([(PAD, DIVIDER_Y), (280 - PAD, DIVIDER_Y)], fill=BORDER_COLOR, width=1)
+
+
+def draw_signal_pill(draw, left_x, cy, color, text):
+    """Outlined pill — colored border, transparent fill, colored text —
+    left-anchored right after the star, vertically centered on cy (Matt
+    2026-09-14: "it just falls where it falls after the star"). Sized
+    and positioned off the text's own measured ink box (draw.textbbox),
+    not font.getmetrics() + an anchor="mm" draw — that combination is
+    the exact bug this codebase already hit once before: a font's
+    nominal ascent/descent box doesn't match an all-caps string's real
+    ink, especially at small sizes, so anchor="mm" alone looked
+    visually off-center even though the math said it shouldn't be."""
+    pad_x, pad_y = 6, 4
+    l, t, r, b = draw.textbbox((0, 0), text, font=font_pill)
+    ink_w, ink_h = r - l, b - t
+    pill_w = ink_w + pad_x * 2
+    pill_h = ink_h + pad_y * 2
+    x0, x1 = left_x, left_x + pill_w
+    y0, y1 = cy - pill_h / 2, cy + pill_h / 2
+    draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=pill_h / 2, outline=color, width=1)
+    tx = x0 + (pill_w - ink_w) / 2 - l
+    ty = cy - ink_h / 2 - t
+    draw.text((tx, ty), text, font=font_pill, fill=color)
 
 
 def draw_card():
-    """Landscape 280x240 card, rotated to the panel's native 240x280 buffer."""
+    """Landscape 280x240 card, rotated to the panel's native 240x280
+    buffer. One Now Playing screen for every parent list (Presets,
+    Starred, All Stations, or a Discover filtered list) — see
+    playing_list_kind/ref and current_station_list()."""
+    if shutting_down:
+        return  # don't touch the display once module_exit() may already be tearing it down
+    station = current_station()
     with display_lock:
         canvas = Image.new("RGB", (280, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
+        draw_now_playing_breadcrumb(draw, playing_breadcrumb)
 
-        call, freq, org, city_state, _ = current_station()
-        browsing_index = browse_enc.steps % len(STATIONS)
-        is_current = playing_index is not None and browsing_index == playing_index
-        call_color = GOLD if (is_current or playing_index is None) else DIM
+        if station is None:
+            # Only reachable with parent Starred and nothing starred yet.
+            draw.text((PAD, CONTENT_TOP + 82), "No starred stations", font=font_org, fill=DIM)
+            draw.text((PAD, CONTENT_TOP + 112), "Press Select on any", font=font_meta, fill=FAINT)
+            draw.text((PAD, CONTENT_TOP + 130), "station to star it.", font=font_meta, fill=FAINT)
+            disp.ShowImage(canvas.rotate(90, expand=True))
+            return
+
+        call, freq, org, city_state = station["call"], station["freq"], station["org"], station["city_state"]
+        is_current = playing_call is not None and call == playing_call
+        is_bouncing = tuning_bounce_until is not None and time.time() < tuning_bounce_until
+        is_tuning = is_current and (not stream_confirmed or is_bouncing)
+        call_color = DIM if is_tuning else (GOLD if (is_current or playing_call is None) else DIM)
         if is_current and stream_confirmed:
-            status, status_color = "• Live", LIVE_ORANGE
+            status = "Live"
         elif is_current and stream_failed:
-            status, status_color = "Not available", ERROR_RED
-        elif is_current:
-            status, status_color = "", FAINT
+            status = "Not available"
         else:
-            status, status_color = "", FAINT
+            status = ""
+
+        # The dial, right under the divider (Matt 2026-09-14, moved back
+        # from between city/state and the widgets) — DIAL_GAP_TOP above,
+        # DIAL_GAP_BOTTOM below before the call letter row. No indicator
+        # inside it anymore — see the pill next to the star below. While
+        # a new tune is bouncing, the needle jitters near the target
+        # instead of sitting on it (Matt 2026-09-14) — only for the
+        # actual station being tuned, not a preview under the dial.
+        draw_dial_box(draw, DIAL_Y, DIAL_BOX_H, freq, tuning_display_mhz if (is_current and is_bouncing) else None)
 
         x = PAD
-        draw.text((x, PAD), call, font=font_call, fill=call_color)
+        draw.text((x, CONTENT_TOP), call, font=font_call, fill=call_color)
         call_w = draw.textlength(call, font=font_call)
-        draw.text((x + call_w + 8, PAD + 6), freq, font=font_freq, fill=DIM)
 
-        draw.text((x, 82), org, font=font_org, fill=WHITE)
-        draw.text((x, 106), city_state, font=font_city, fill=DIM)
-        draw.text((x, 130), status, font=font_status, fill=status_color)
-        draw.line([(x, 154), (280 - x, 154)], fill=(45, 45, 45), width=1)
+        draw.text((x + call_w + 8, CONTENT_TOP + 6), freq, font=font_freq, fill=DIM)
 
+        # Favorite state sits on the call letters' own baseline, below
+        # the freq text. ★/☆ + accent-on-saved, same convention the web
+        # app itself already uses for favoriting — filled is bolder than
+        # the lighter-weight outline so it doesn't read as visually
+        # "equal" to a real star, and doubles as the click-feedback for
+        # the favorite toggle (no separate confirmation screen, it just
+        # flips in place).
+        call_ascent, _ = font_call.getmetrics()
+        baseline_y = CONTENT_TOP + call_ascent
+        fav_char = "★" if call in favorite_calls else "☆"
+        fav_color = GOLD if call in favorite_calls else DIM
+        fav_font = font_fav if call in favorite_calls else font_fav_outline
+        draw.text((x + call_w + 8, baseline_y), fav_char, font=fav_font, fill=fav_color, anchor="ls")
+
+        # The Live/Not available pill just falls where it falls right
+        # after the star (Matt 2026-09-14 — right-justifying it turned
+        # out not to be wanted after all), 15% smaller than its first size.
+        show_pill = status == "Live" and pill_ready_at is not None and time.time() >= pill_ready_at
+        pill_color = LIVE_BLUE if status == "Live" else SIGNAL_RED
+        if status == "Not available":
+            show_pill = True  # a failure shows immediately — no simulated tuning delay for that case
+        if show_pill:
+            label = "LIVE" if status == "Live" else "DOWN"
+            star_w = draw.textlength(fav_char, font=fav_font)
+            pill_x = x + call_w + 8 + star_w + 8
+            pill_cy = baseline_y - 11  # the star glyph's own ink center
+            draw_signal_pill(draw, pill_x, pill_cy, pill_color, label)
+
+        draw.text((x, CONTENT_TOP + 58), org, font=font_org, fill=WHITE)
+        draw.text((x, CONTENT_TOP + 80), city_state, font=font_city, fill=DIM)
+
+        ensure_weather_fresh(call)
         weather = WEATHER_CACHE.get(call)
         kind = SECTION_A_KINDS[ticker_index % len(SECTION_A_KINDS)]
+        section_a_w = 95  # Section A is the smaller of the two — the clock (Section B) always fills the rest
+        a_suffix = None
+        a_font = None
         if kind == "time":
-            tz_name = STATION_TZ.get(call, "UTC")
+            tz_name = get_station_tz(call)
             station_now = datetime.datetime.now(ZoneInfo(tz_name))
             a_big = station_now.strftime("%I:%M").lstrip("0")
-            a_small = station_now.strftime("%p")
+            a_suffix = station_now.strftime("%p")
+            a_small = "Station time"
         elif kind == "weather":
-            ensure_weather_fresh(call)
             a_big, a_small = (weather["temp"], weather["condition"]) if weather else ("—", "loading...")
-        else:
-            ensure_weather_fresh(call)
-            a_big, a_small = (weather["sunset"], "Sunset") if weather else ("—", "Sunset")
+        elif kind == "sunset":
+            # weather["sunset"] is "7:19 PM" (combined, from fetch_weather) — split the AM/PM back
+            # off so it can render at half size (Matt 2026-09-13), same as the "time" kind above.
+            if weather:
+                sunset_time, _, sunset_ampm = weather["sunset"].rpartition(" ")
+                a_big, a_suffix = sunset_time, sunset_ampm
+            else:
+                a_big = "—"
+            a_small = "Sunset"
 
         device_now = datetime.datetime.now()
-        b_big = device_now.strftime("%I:%M").lstrip("0")
+        b_hour = device_now.strftime("%I").lstrip("0")
+        b_big = f"{b_hour}:{device_now.strftime('%M')}"
 
-        widget_y = 163
-        widget_h = 55
+        widget_y = CONTENT_TOP + 107
+        widget_h = 53
         gap = 10
-        section_a_w = 95  # Section A is the smaller of the two
         section_b_x = x + section_a_w + gap
         section_b_w = (280 - x) - section_b_x
 
-        draw_widget_box(draw, x, widget_y, section_a_w, widget_h, a_big, a_small)
+        draw_widget_box(draw, x, widget_y, section_a_w, widget_h, a_big, a_small, big_suffix=a_suffix, big_font=a_font)
 
         draw.rounded_rectangle(
             [(section_b_x, widget_y), (section_b_x + section_b_w, widget_y + widget_h)],
@@ -255,11 +823,253 @@ def draw_card():
         disp.ShowImage(canvas.rotate(90, expand=True))
 
 
+def station_row_label(s):
+    """Call + freq + city/state, star if starred — the row label shared
+    by All Stations and every Discover list (they're both just MODE_BROWSE
+    with different underlying items, see active_browse_list)."""
+    label = f"{s['call']} {s['freq']} • {s['city_state']}"
+    return label + " ★" if s["call"] in favorite_calls else label
+
+
+def draw_menu_list(title, items, idx, label_fn):
+    """iPod-style list — separators drawn first, gold highlight on top of
+    them (not notched by a separator showing through its bottom edge, the
+    same bug already caught and fixed once on ia_favorites.py's list),
+    vertically centered rows, highlighted row bumped up in size. Used for
+    both the 3-item treetop menu and the full Browse roster."""
+    if shutting_down:
+        return
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+        draw.text((PAD, PAD), title[:26], font=font_org, fill=GOLD)
+
+        if not items:
+            disp.ShowImage(canvas.rotate(90, expand=True))
+            return
+
+        row_h = 30
+        visible = 5
+        start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
+        list_top = 58
+        inner_w = 280 - 2 * PAD
+
+        rows = list(range(start, min(len(items), start + visible)))
+        for row in range(len(rows) - 1):
+            row_y = list_top + row * row_h
+            draw.line([(PAD, row_y + row_h), (280 - PAD, row_y + row_h)], fill=(40, 40, 40), width=1)
+
+        for row, i in enumerate(rows):
+            is_sel = (i == idx)
+            row_y = list_top + row * row_h
+            label = label_fn(items[i])
+            font = font_row_sel if is_sel else font_row
+            if is_sel:
+                draw.rectangle([(PAD - 4, row_y), (280 - PAD + 4, row_y + row_h)], fill=GOLD)
+            color = BG if is_sel else DIM
+            label = truncate_to_width(draw, label, font, inner_w)
+            _, top, _, bottom = draw.textbbox((0, 0), label, font=font)
+            text_y = row_y + (row_h - (bottom - top)) / 2 - top
+            draw.text((PAD, text_y), label, font=font, fill=color)
+
+        disp.ShowImage(canvas.rotate(90, expand=True))
+
+
+def current_detail_actions():
+    """Reorder only makes sense for a station's position within Starred
+    specifically — everywhere else (All Stations, a Discover filter) it's
+    just Listen/Star, same as before (Matt 2026-09-13: "let's make list
+    views for starred which allow for a detail view with: Reorder ...
+    AND Unstar")."""
+    if active_browse_list and active_browse_list[0] == "STARRED":
+        return ["listen", "reorder", "favorite"]
+    return ["listen", "favorite"]
+
+
+def draw_detail_view():
+    if shutting_down:
+        return
+    station = detail_station
+    if station is None:
+        return
+    is_fav = station["call"] in favorite_calls
+    actions = current_detail_actions()
+    idx = browse_enc.steps % len(actions)
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+
+        x = PAD
+        call = station["call"]
+        draw.text((x, PAD), call, font=font_call2, fill=GOLD)
+        call_w = draw.textlength(call, font=font_call2)
+        draw.text((x + call_w + 8, PAD + 8), station["freq"], font=font_freq, fill=DIM)
+
+        inner_w = 280 - 2 * x
+        draw.text((x, 66), truncate_to_width(draw, station["org"], font_org, inner_w), font=font_org, fill=WHITE)
+        draw.text((x, 90), station["city_state"], font=font_city, fill=DIM)
+        if station.get("genre"):
+            draw.text((x, 112), truncate_to_width(draw, station["genre"], font_meta, inner_w), font=font_meta, fill=DIM)
+        draw.line([(x, 134), (280 - x, 134)], fill=(45, 45, 45), width=1)
+
+        action_labels = {
+            "listen": "▶  Listen",
+            "reorder": "↕  Reorder",
+            "favorite": "★  Unstar" if is_fav else "☆  Star",
+        }
+        row_h = 28
+        list_top = 142
+        for i, action in enumerate(actions):
+            row_y = list_top + i * row_h
+            label = action_labels[action]
+            if i == idx:
+                draw.rectangle([(x - 4, row_y), (280 - x + 4, row_y + row_h)], fill=GOLD)
+                draw.text((x, row_y + 4), label, font=font_org, fill=BG)
+            else:
+                draw.text((x, row_y + 4), label, font=font_org, fill=DIM)
+
+        disp.ShowImage(canvas.rotate(90, expand=True))
+
+
+def draw_reorder_view():
+    if shutting_down:
+        return
+    station = detail_station
+    if station is None:
+        return
+    n = len(favorite_calls)
+    value = (browse_enc.steps % n) + 1 if n else 1
+    with display_lock:
+        canvas = Image.new("RGB", (280, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+
+        x = PAD
+        draw.text((x, PAD), "REORDER", font=font_org, fill=GOLD)
+        draw.text((x, PAD + 26), station["call"], font=font_call2, fill=WHITE)
+
+        big = str(value)
+        big_w = draw.textlength(big, font=font_local_time)
+        draw.text(((280 - big_w) / 2, 108), big, font=font_local_time, fill=GOLD)
+
+        caption = f"of {n}"
+        cap_w = draw.textlength(caption, font=font_meta)
+        draw.text(((280 - cap_w) / 2, 172), caption, font=font_meta, fill=DIM)
+
+        disp.ShowImage(canvas.rotate(90, expand=True))
+
+
+def treetop_label(item):
+    if item == "Presets":
+        return f"Presets ({len(PRESET_STATIONS)})"
+    if item == "All Stations":
+        return f"All Stations ({len(ALL_STATIONS)})"
+    if item == "Starred":
+        return f"Starred ({len(favorite_calls)})"
+    return f"Discover ({len(ALL_STATIONS)})"  # same pool All Stations browses, just filtered views into it
+
+
+def starred_menu_label(item):
+    if item == "All Starred":
+        return f"All Starred ({len(favorite_calls)})"
+    if item == "Format":
+        return f"Format ({facet_total_count('format', 'starred')})"
+    return f"Region ({facet_total_count('region', 'starred')})"
+
+
+def discover_label(item):
+    if item == "Near Me":
+        return f"Near Me ({len(stations_near_me())})"
+    if item == "Format":
+        return f"Format ({facet_total_count('format', 'all')})"
+    return f"Region ({facet_total_count('region', 'all')})"
+
+
+def facet_value_label(value):
+    base = favorite_stations() if facet_scope == "starred" else ALL_STATIONS
+    n = len(stations_matching_format(base, value)) if active_facet == "format" else len(stations_matching_region(base, value))
+    return f"{value} ({n})"
+
+
+def browse_row_label(s):
+    if s is PLAY_ALL_SENTINEL:
+        return "▶  Play All"
+    return station_row_label(s)
+
+
+def render():
+    if shutting_down:
+        return
+    if mode == MODE_NOW_PLAYING:
+        draw_card()
+    elif mode == MODE_TREETOP:
+        draw_menu_list("BROWSE", TREETOP_ITEMS, browse_enc.steps % len(TREETOP_ITEMS), treetop_label)
+    elif mode == MODE_BROWSE:
+        title, _ = active_browse_list
+        items = current_station_list()
+        idx = browse_enc.steps % len(items) if items else 0
+        draw_menu_list(title, items, idx, browse_row_label)
+    elif mode == MODE_DETAIL:
+        draw_detail_view()
+    elif mode == MODE_REORDER:
+        draw_reorder_view()
+    elif mode == MODE_DISCOVER:
+        draw_menu_list("DISCOVER", DISCOVER_ITEMS, browse_enc.steps % len(DISCOVER_ITEMS), discover_label)
+    elif mode == MODE_STARRED_MENU:
+        draw_menu_list("STARRED", STARRED_MENU_ITEMS, browse_enc.steps % len(STARRED_MENU_ITEMS), starred_menu_label)
+    elif mode == MODE_FACET_VALUES:
+        values = TYPE_VALUES if active_facet == "format" else REGION_VALUES
+        title = "FORMAT" if active_facet == "format" else "REGION"
+        draw_menu_list(title, values, browse_enc.steps % len(values), facet_value_label)
+    arm_idle_revert()
+
+
+IDLE_REVERT_SECONDS = 15  # Matt 2026-09-13: "something tells me 10-20 seconds maybe"
+idle_revert_timer = None
+
+
+def cancel_idle_revert():
+    global idle_revert_timer
+    if idle_revert_timer is not None:
+        idle_revert_timer.cancel()
+        idle_revert_timer = None
+
+
+def revert_to_now_playing():
+    """Idle too long in the menu/list side of the app (Browse, All
+    Stations, Detail) and it snaps back to showing what's actually
+    playing — same idea as ia_favorites.py's own idle-revert, ported
+    here since this app grew the same "wander off into a menu and never
+    come back" risk once it grew menus at all (Matt 2026-09-13)."""
+    global mode, idle_revert_timer
+    idle_revert_timer = None
+    if mode == MODE_NOW_PLAYING:
+        return  # already showing Now Playing, nothing to revert from
+    nav_stack.clear()
+    mode = MODE_NOW_PLAYING  # current_station_list() now resolves via playing_list_kind, unchanged since the last real tune
+    lineup = current_station_list()
+    browse_enc.steps = next((i for i, s in enumerate(lineup) if s["call"] == playing_call), 0)
+    render()
+
+
+def arm_idle_revert():
+    cancel_idle_revert()
+    if mode != MODE_NOW_PLAYING:
+        global idle_revert_timer
+        idle_revert_timer = threading.Timer(IDLE_REVERT_SECONDS, revert_to_now_playing)
+        idle_revert_timer.daemon = True
+        idle_revert_timer.start()
+
+
 def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     """draw_fn, if given, replaces the default line1/line2 text layout —
     used by the volume panel below without duplicating the revert-timer
     plumbing every overlay needs."""
     global overlay_timer, overlay_active
+    if shutting_down:
+        return  # don't touch the display once module_exit() may already be tearing it down
     overlay_active = True
 
     with display_lock:
@@ -279,7 +1089,7 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     def _revert():
         global overlay_active
         overlay_active = False
-        draw_card()
+        render()
 
     overlay_timer = threading.Timer(revert_after, _revert)
     overlay_timer.daemon = True
@@ -289,8 +1099,8 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
 def advance_ticker():
     global ticker_index
     ticker_index = (ticker_index + 1) % len(SECTION_A_KINDS)
-    if not overlay_active:
-        draw_card()
+    if not overlay_active and mode == MODE_NOW_PLAYING:
+        render()
     start_ticker()
 
 
@@ -302,11 +1112,20 @@ def start_ticker():
 
 
 def revert_to_playing():
+    """4s after wandering away from the playing station while previewing
+    (dial turned, not yet committed) — snap back to it. current_station_
+    list() always contains playing_call by construction now (it's
+    derived from playing_list_kind, which only changes on a real tune),
+    so there's no "station isn't part of this list" fallback needed
+    anymore — that used to be possible with the old guest-slot design,
+    not with this one."""
     global revert_timer
     revert_timer = None
-    if playing_index is not None:
-        browse_enc.steps = playing_index
-        draw_card()
+    if playing_call is None:
+        return
+    items = current_station_list()
+    browse_enc.steps = next((i for i, s in enumerate(items) if s["call"] == playing_call), 0)
+    render()
 
 
 AUTO_TUNE_DELAY = 0.6  # seconds after the last turn before the highlighted station auto-plays
@@ -321,35 +1140,49 @@ def cancel_auto_tune():
 
 
 def show_selection():
+    """Card-mode (Presets/Favorites) rotate handler: preview immediately,
+    auto-tune after a short pause, revert-to-playing if left idle
+    somewhere other than what's actually on air."""
     global revert_timer, auto_tune_timer
-    call, *_ = current_station()
-    print(f"Selected: {call}")
-    draw_card()
+    station = current_station()
+    render()
+    if station is None:
+        return
+    print(f"Selected: {station['call']}")
 
     if revert_timer is not None:
         revert_timer.cancel()
         revert_timer = None
-    browsing_index = browse_enc.steps % len(STATIONS)
-    if playing_index is not None and browsing_index != playing_index:
+    if playing_call is not None and station["call"] != playing_call:
         revert_timer = threading.Timer(REVERT_AFTER, revert_to_playing)
         revert_timer.daemon = True
         revert_timer.start()
 
     cancel_auto_tune()
-    if browsing_index != playing_index:
+    if station["call"] != playing_call:
         auto_tune_timer = threading.Timer(AUTO_TUNE_DELAY, play_selected)
         auto_tune_timer.daemon = True
         auto_tune_timer.start()
 
 
 def stop_playback():
-    global current_proc, stream_confirmed, stream_failed
+    global current_proc, stream_confirmed, stream_confirmed_at, pill_ready_at, stream_failed
     if current_proc is not None:
         current_proc.terminate()
-        current_proc.wait()
+        try:
+            current_proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            # A stuck/misbehaving mpg123 not responding to terminate() — force it,
+            # rather than leaving a real runaway process behind (same fix as
+            # ia_favorites.py's, after a confirmed live bug there).
+            current_proc.kill()
+            current_proc.wait()
         current_proc = None
     stream_confirmed = False
+    stream_confirmed_at = None
+    pill_ready_at = None
     stream_failed = False
+    stop_tuning_bounce()
 
 
 ERROR_RED = (196, 92, 70)
@@ -365,21 +1198,81 @@ def cancel_tune_timeout():
         tune_timeout_timer = None
 
 
+def stop_tuning_bounce():
+    global bounce_timer, tuning_bounce_until, tuning_display_mhz
+    if bounce_timer is not None:
+        bounce_timer.cancel()
+        bounce_timer = None
+    tuning_bounce_until = None
+    tuning_display_mhz = None
+
+
+def start_tuning_bounce(target_mhz):
+    """Old-radio "searching" effect: for a random 1-2s right as a new
+    station is selected, the red needle jitters to a random frequency
+    within a random +/-3-6% band around the real target instead of
+    sitting still on it — like a hand is turning the dial (Matt
+    2026-09-14). advance_bounce() re-schedules itself every BOUNCE_TICK
+    until the window closes, then settles the needle back onto the real
+    frequency and stops."""
+    global tuning_target_mhz, tuning_range_mhz, tuning_bounce_until
+    stop_tuning_bounce()
+    if target_mhz is None:
+        return
+    tuning_target_mhz = target_mhz
+    tuning_range_mhz = target_mhz * random.uniform(TUNE_BOUNCE_PCT_MIN, TUNE_BOUNCE_PCT_MAX)
+    tuning_bounce_until = time.time() + random.uniform(TUNE_BOUNCE_MIN, TUNE_BOUNCE_MAX)
+    advance_bounce()
+
+
+def advance_bounce():
+    global tuning_display_mhz, bounce_timer
+    if shutting_down or tuning_bounce_until is None or time.time() >= tuning_bounce_until:
+        tuning_display_mhz = None
+        bounce_timer = None
+        if not shutting_down and not overlay_active and mode == MODE_NOW_PLAYING:
+            render()
+        return
+    lo = max(DIAL_MIN_MHZ, tuning_target_mhz - tuning_range_mhz)
+    hi = min(DIAL_MAX_MHZ, tuning_target_mhz + tuning_range_mhz)
+    tuning_display_mhz = random.uniform(lo, hi)
+    if not overlay_active and mode == MODE_NOW_PLAYING:
+        render()
+    bounce_timer = threading.Timer(BOUNCE_TICK, advance_bounce)
+    bounce_timer.daemon = True
+    bounce_timer.start()
+
+
 def watch_stream_start(proc):
     """mpg123 prints its format line (e.g. 'MPEG 1.0 layer III...') the
     instant it locks onto the stream's format — the signal that flips the
-    display to '• Live'. If the process exits at any point while it's still
-    the current one without ever reaching that point, it's shown as
-    'Not available' (see mark_not_available)."""
-    global stream_confirmed
+    display to Live. The signal orb itself waits a further random 2-4s
+    after that, simulating a tuning-in pause, rather than appearing the
+    instant the stream locks (Matt 2026-09-13, re-added after being lost
+    when the antenna icon was removed: "I still want it to simulate a
+    pause for 2-4 secs"). If the process exits at any point while it's
+    still the current one without ever reaching that point, it's shown
+    as 'Not available' (see mark_not_available)."""
+    global stream_confirmed, stream_confirmed_at, pill_ready_at
     try:
         for line in proc.stdout:
             if "MPEG" in line:
                 if current_proc is proc:
                     stream_confirmed = True
+                    stream_confirmed_at = time.time()
+                    pill_ready_at = stream_confirmed_at + random.uniform(PILL_DELAY_MIN, PILL_DELAY_MAX)
                     cancel_tune_timeout()
                     if not overlay_active:
-                        draw_card()
+                        render()
+                    # A dedicated render once the delay elapses, so the
+                    # Live pill's appearance timing is crisp rather than
+                    # waiting on the next incidental redraw.
+                    def _show_pill():
+                        if current_proc is proc and not overlay_active:
+                            render()
+                    t = threading.Timer(pill_ready_at - stream_confirmed_at, _show_pill)
+                    t.daemon = True
+                    t.start()
                 break
     except Exception:
         pass
@@ -401,19 +1294,28 @@ def mark_not_available(proc):
     stream_failed = True
     print("Stream not available.")
     if not overlay_active:
-        draw_card()
+        render()
 
 
 def play_selected():
-    global current_proc, playing_index, revert_timer, stream_confirmed
+    """Plays whatever current_station() resolves to right now (re-read at
+    call time, not captured earlier — matters because this can fire from a
+    Timer set up half a second ago)."""
+    global current_proc, playing_call, revert_timer, stream_confirmed
     global stream_failed, tune_timeout_timer
+    if shutting_down:
+        return  # don't spawn a new process once the app is on its way out
     with playback_lock:
-        call, _, _, _, url = current_station()
+        station = current_station()
+        if station is None:
+            return
+        call, url = station["call"], station["url"]
         cancel_auto_tune()
         stop_playback()
         print(f"Playing: {call}")
         stream_confirmed = False
         stream_failed = False
+        start_tuning_bounce(parse_freq_mhz(station["freq"]))
         current_proc = subprocess.Popen(
             ["mpg123", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1,
@@ -423,13 +1325,371 @@ def play_selected():
         tune_timeout_timer = threading.Timer(TUNE_TIMEOUT_SECONDS, check_tune_timeout, args=(current_proc,))
         tune_timeout_timer.daemon = True
         tune_timeout_timer.start()
-        playing_index = browse_enc.steps % len(STATIONS)
+        playing_call = call
         if revert_timer is not None:
             revert_timer.cancel()
             revert_timer = None
-    draw_card()
+    render()
 
 
+def tune_call(call):
+    """Tunes to a station by call sign — the Detail view's Listen action,
+    or Play All straight from a filtered list. The parent list becomes
+    whatever list is currently active (active_browse_list — All
+    Stations, Starred, or a Discover filter, all the same shape), so the
+    dial and Back both follow it exactly like they would from Presets
+    (Matt 2026-09-13, "apply this to all list behavior"). Doesn't touch
+    nav_stack itself — leave_now_playing() reconstructs the return point
+    fresh from playing_list_kind/ref, and any stale frame a caller's own
+    detour (e.g. entering Detail) pushed is that caller's job to discard,
+    not this function's — Play All calls this directly with no such
+    detour, and popping unconditionally here once cost it a breadcrumb
+    segment (caught live, Matt: "By Format" missing from "Starred |
+    Public")."""
+    global mode, playing_list_kind, playing_list_ref
+    station = STATIONS_BY_CALL.get(call)
+    if not station:
+        return
+    cancel_auto_tune()
+    global revert_timer
+    if revert_timer is not None:
+        revert_timer.cancel()
+        revert_timer = None
+    global playing_breadcrumb
+    segments = []
+    for m, _ in nav_stack:
+        if m == MODE_DISCOVER:
+            segments.append("Discover")
+        elif m == MODE_STARRED_MENU:
+            segments.append("Starred")
+        elif m == MODE_FACET_VALUES:
+            segments.append("Format" if active_facet == "format" else "Region")
+    segments.append(active_browse_list[0].title())
+    playing_breadcrumb = segments
+    playing_list_kind, playing_list_ref = "list", active_browse_list
+    mode = MODE_NOW_PLAYING
+    lineup = active_browse_list[1]
+    browse_enc.steps = next((i for i, s in enumerate(lineup) if s["call"] == call), 0)
+    play_selected()
+
+
+def enter_starred_list():
+    """Starred is now a real list view, same shape as All Stations —
+    clicking a row opens Detail (Listen / Reorder / Unstar), not an
+    immediate Now-Playing card (Matt 2026-09-13: "let's make list views
+    for starred")."""
+    push_nav()
+    global mode, active_browse_list
+    active_browse_list = ("STARRED", favorite_stations())
+    mode = MODE_BROWSE
+    browse_enc.steps = next((i for i, s in enumerate(active_browse_list[1]) if s["call"] == playing_call), 0)
+    render()
+
+
+def enter_browse():
+    push_nav()
+    global mode, active_browse_list
+    active_browse_list = ("ALL STATIONS", ALL_STATIONS)
+    mode = MODE_BROWSE
+    browse_enc.steps = next((i for i, s in enumerate(ALL_STATIONS) if s["call"] == playing_call), 0)
+    render()
+
+
+def enter_filtered_list(title, items):
+    """The screen a Discover facet value (or Near Me) drills into —
+    reuses MODE_BROWSE's own list/Detail wiring wholesale rather than
+    inventing a parallel mode, since a filtered list is exactly the same
+    UI as All Stations, just with a different title and a subset of it."""
+    push_nav()
+    global mode, active_browse_list
+    active_browse_list = (title, items)
+    mode = MODE_BROWSE
+    browse_enc.steps = 0
+    render()
+
+
+def enter_discover():
+    push_nav()
+    global mode
+    mode = MODE_DISCOVER
+    browse_enc.steps = 0
+    render()
+
+
+def enter_from_discover():
+    choice = DISCOVER_ITEMS[browse_enc.steps % len(DISCOVER_ITEMS)]
+    if choice == "Near Me":
+        enter_filtered_list("NEAR ME", stations_near_me())
+    elif choice == "Format":
+        enter_facet_values("format", "all")
+    else:  # "Region"
+        enter_facet_values("region", "all")
+
+
+def enter_starred_menu():
+    """Starred's own smart folders — same idea as Discover, just scoped
+    to favorite_stations() instead of the full ~108-station roster (Matt
+    2026-09-13: "inside of Starred ... All / Format / Region")."""
+    push_nav()
+    global mode
+    mode = MODE_STARRED_MENU
+    browse_enc.steps = 0
+    render()
+
+
+def enter_from_starred_menu():
+    choice = STARRED_MENU_ITEMS[browse_enc.steps % len(STARRED_MENU_ITEMS)]
+    if choice == "All Starred":
+        enter_starred_list()
+    elif choice == "Format":
+        enter_facet_values("format", "starred")
+    else:  # "Region"
+        enter_facet_values("region", "starred")
+
+
+def stations_matching_format(base, value):
+    return [s for s in base if value.lower() in s.get("tags", [])]
+
+
+def stations_matching_region(base, value):
+    return [s for s in base if any(t in s.get("tags", []) for t in REGION_TAGS[value])]
+
+
+def facet_total_count(facet, scope):
+    """How many distinct stations are reachable through this facet at
+    all — the union across every one of its values, not any single
+    value's own count. Matt 2026-09-14: counts should aggregate up the
+    whole tree so a user can see what's available at every level, not
+    just at the leaves."""
+    base = favorite_stations() if scope == "starred" else ALL_STATIONS
+    matcher = stations_matching_format if facet == "format" else stations_matching_region
+    values = TYPE_VALUES if facet == "format" else REGION_VALUES
+    calls = set()
+    for v in values:
+        calls.update(s["call"] for s in matcher(base, v))
+    return len(calls)
+
+
+def enter_facet_values(facet, scope):
+    push_nav()
+    global mode, active_facet, facet_scope
+    active_facet = facet
+    facet_scope = scope
+    mode = MODE_FACET_VALUES
+    browse_enc.steps = 0
+    render()
+
+
+def enter_from_facet_values():
+    values = TYPE_VALUES if active_facet == "format" else REGION_VALUES
+    value = values[browse_enc.steps % len(values)]
+    base = favorite_stations() if facet_scope == "starred" else ALL_STATIONS
+    if active_facet == "format":
+        filtered = stations_matching_format(base, value)
+    else:
+        filtered = stations_matching_region(base, value)
+    enter_filtered_list(value.upper(), filtered)
+
+
+def enter_detail(station):
+    push_nav()
+    global mode, detail_station
+    mode = MODE_DETAIL
+    detail_station = station
+    browse_enc.steps = 0
+    render()
+
+
+def enter_reorder():
+    """Turn to pick a new 1..N position for detail_station within
+    Starred, click to commit (Matt 2026-09-13). Reuses browse_enc.steps
+    directly as the picker value — same convention every other list in
+    this app already uses — rather than a separate tracked variable."""
+    push_nav()
+    global mode
+    mode = MODE_REORDER
+    browse_enc.steps = favorite_calls.index(detail_station["call"]) if detail_station["call"] in favorite_calls else 0
+    render()
+
+
+def commit_reorder():
+    """Moves detail_station to the picked position, then jumps straight
+    to the (freshly re-ordered) Starred list at that spot — not back to
+    Detail, which the reorder already superseded. Pops the two stale
+    frames (Detail's own, and the pre-reorder Starred-list position)
+    nav_stack would otherwise still be holding, same discard-and-
+    reconstruct-fresh pattern as tune_call()."""
+    n = len(favorite_calls)
+    if n == 0:
+        return
+    new_index = browse_enc.steps % n
+    reorder_favorite(detail_station["call"], new_index)
+    global mode, active_browse_list
+    if nav_stack:
+        nav_stack.pop()
+    if nav_stack:
+        nav_stack.pop()
+    active_browse_list = ("STARRED", favorite_stations())
+    mode = MODE_BROWSE
+    browse_enc.steps = new_index
+    render()
+
+
+def enter_presets():
+    """A Now Playing destination, same as Starred — "Presets" means the
+    15-station list specifically, not whatever list a Detail view's
+    Listen action last tuned from. If what's playing isn't actually one
+    of the 15, start playing preset #1 rather than continuing to show/
+    play whatever else was on (Matt 2026-09-13: "when you go into
+    presets it should also autoplay from the top of that list")."""
+    push_nav()
+    global mode, playing_list_kind, playing_list_ref, playing_breadcrumb
+    playing_list_kind, playing_list_ref = "presets", None
+    playing_breadcrumb = ["Presets"]
+    mode = MODE_NOW_PLAYING
+    idx = next((i for i, s in enumerate(PRESET_STATIONS) if s["call"] == playing_call), None)
+    if idx is not None:
+        browse_enc.steps = idx
+        render()
+    else:
+        browse_enc.steps = 0
+        play_selected()
+
+
+def enter_from_treetop():
+    choice = TREETOP_ITEMS[browse_enc.steps % len(TREETOP_ITEMS)]
+    if choice == "All Stations":
+        enter_browse()
+    elif choice == "Discover":
+        enter_discover()
+    elif choice == "Starred":
+        enter_starred_menu()
+    else:  # "Presets"
+        enter_presets()
+
+
+def on_rotate():
+    if mode == MODE_NOW_PLAYING:
+        show_selection()
+    else:
+        render()
+
+
+def on_browse_click():
+    """The Browse encoder's click. On Now Playing it toggles favorite
+    status for whatever's currently highlighted — 'the button's
+    unassigned in that app currently' was true because it just duplicated
+    the auto-tune that already happens a half-second later. Everywhere
+    else it's the normal list-navigation select/drill-in."""
+    if mode == MODE_NOW_PLAYING:
+        station = current_station()
+        if station is not None:
+            toggle_favorite(station["call"])
+            render()
+    elif mode == MODE_TREETOP:
+        enter_from_treetop()
+    elif mode == MODE_BROWSE:
+        station = current_station()
+        if station is PLAY_ALL_SENTINEL:
+            items = active_browse_list[1]
+            if items:
+                tune_call(items[0]["call"])
+        elif station is not None:
+            enter_detail(station)
+    elif mode == MODE_STARRED_MENU:
+        enter_from_starred_menu()
+    elif mode == MODE_DETAIL:
+        actions = current_detail_actions()
+        action = actions[browse_enc.steps % len(actions)]
+        if action == "listen":
+            # Discard the frame enter_detail() pushed for the list this
+            # came from — tune_call() reconstructs that same spot fresh
+            # via leave_now_playing(), so this would otherwise sit stale
+            # and get popped by mistake on the *next* Back past Now
+            # Playing.
+            if nav_stack:
+                nav_stack.pop()
+            tune_call(detail_station["call"])
+        elif action == "reorder":
+            enter_reorder()
+        else:
+            toggle_favorite(detail_station["call"])
+            render()
+    elif mode == MODE_REORDER:
+        commit_reorder()
+    elif mode == MODE_DISCOVER:
+        enter_from_discover()
+    elif mode == MODE_FACET_VALUES:
+        enter_from_facet_values()
+
+
+def leave_now_playing():
+    """Back from Now Playing goes to its parent list, positioned at
+    wherever the playing station currently sits within it — always
+    freshly derived from playing_list_kind/ref/playing_call, never a
+    stale snapshot, so it stays correct even after skipping around
+    within Now Playing (Matt 2026-09-13: "with your current item
+    selected"). Presets has no separate list screen of its own — Now
+    Playing with that parent already *is* "browsing" Presets — so its
+    "parent" is Browse-treetop itself. Every "list" kind (All Stations,
+    Starred, a Discover filter) really does have a separate list screen,
+    so that's what's reconstructed instead. nav_stack is left untouched
+    either way, so a second Back continues the real trail above it
+    (Discover, a facet-value list, ...)."""
+    global mode, active_browse_list
+    if playing_list_kind == "presets":
+        mode = MODE_TREETOP
+        browse_enc.steps = TREETOP_ITEMS.index("Presets")
+    else:  # "list"
+        active_browse_list = playing_list_ref
+        mode = MODE_BROWSE
+        items = playing_list_ref[1] if playing_list_ref else []
+        browse_enc.steps = next((i for i, s in enumerate(items) if s["call"] == playing_call), 0)
+    render()
+
+
+def on_back_short():
+    """Short press of Back. From Now Playing, always leave_now_playing()
+    (see there). Everywhere else, pop one level off nav_stack, Finder-
+    column-view style, landing on Browse (steps=0, "Presets" highlighted)
+    once it empties."""
+    global mode
+    cancel_auto_tune()
+    global revert_timer
+    if revert_timer is not None:
+        revert_timer.cancel()
+        revert_timer = None
+    if mode == MODE_NOW_PLAYING:
+        leave_now_playing()
+        return
+    if nav_stack:
+        mode, browse_enc.steps = nav_stack.pop()
+    else:
+        mode = MODE_TREETOP
+        browse_enc.steps = 0
+    render()
+
+
+_back_held_fired = False
+
+
+def _on_back_held():
+    """Long press of Back: hand the device back to the launcher — the
+    same clean-exit path the mirror's own Stop button uses — rather than
+    the in-app treetop (Matt 2026-09-13: "save the long press of back for
+    getting to the app launcher"). A physical way to switch apps without
+    needing a phone."""
+    global _back_held_fired
+    _back_held_fired = True
+    remote_kill()
+
+
+def _on_back_released():
+    global _back_held_fired
+    if _back_held_fired:
+        _back_held_fired = False
+        return
+    on_back_short()
 
 
 VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
@@ -439,9 +1699,11 @@ VOLUME_BAR_TRACK = (90, 90, 90)
 VOLUME_BAR_FILL = GOLD
 
 
-def draw_speaker_icon(draw, cx, cy, color, size=15):
+def draw_speaker_icon(draw, cx, cy, color, size=15, muted=False):
     """Speaker body + cone + two sound-wave arcs, built from primitives —
-    no icon font/asset needed for one glyph."""
+    no icon font/asset needed for one glyph. Muted just omits the sound-
+    wave arcs (silence), same body/cone otherwise — no separate mute
+    glyph (an X, a slash) needed."""
     body_w, body_h = size * 0.55, size * 0.9
     left = cx - size * 1.3
     draw.rectangle(
@@ -454,6 +1716,8 @@ def draw_speaker_icon(draw, cx, cy, color, size=15):
         (left + body_w + size * 0.7, cy + size),
         (left + body_w, cy + body_h / 2),
     ], fill=color)
+    if muted:
+        return
     tip_x = left + body_w + size * 0.7
     for r in (size * 0.55, size * 0.95):
         draw.arc(
@@ -462,7 +1726,12 @@ def draw_speaker_icon(draw, cx, cy, color, size=15):
         )
 
 
-def draw_volume_panel(draw, vol):
+def draw_volume_panel(draw, vol, muted=False):
+    """Muted reuses this exact panel — same speaker icon (minus the sound
+    waves) and same bar shape, just empty (0% fill, track only) — the
+    same visual language as a real 0% volume, not separate text or a new
+    glyph (Matt 2026-09-13: "no more text... use the visual language
+    we've created for the vol level")."""
     panel_w, panel_h = 148, 116
     px0 = (280 - panel_w) // 2
     py0 = (240 - panel_h) // 2 - 6
@@ -471,7 +1740,7 @@ def draw_volume_panel(draw, vol):
         radius=16, fill=VOLUME_PANEL_GREY,
     )
 
-    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE)
+    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE, muted=muted)
 
     bar_w = panel_w - 36
     bar_x0 = px0 + 18
@@ -481,11 +1750,12 @@ def draw_volume_panel(draw, vol):
         [(bar_x0, bar_y0), (bar_x0 + bar_w, bar_y0 + bar_h)],
         radius=bar_h // 2, fill=VOLUME_BAR_TRACK,
     )
-    fill_w = max(bar_h, round(bar_w * (vol / 100)))
-    draw.rounded_rectangle(
-        [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
-        radius=bar_h // 2, fill=VOLUME_BAR_FILL,
-    )
+    if not muted:
+        fill_w = max(bar_h, round(bar_w * (vol / 100)))
+        draw.rounded_rectangle(
+            [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
+            radius=bar_h // 2, fill=VOLUME_BAR_FILL,
+        )
 
 
 def set_volume(new_volume):
@@ -509,21 +1779,27 @@ def volume_down():
 
 
 def toggle_mute():
+    """Muted shows the volume panel with an empty bar (see
+    draw_volume_panel); unmuted just calls set_volume() and shows the
+    exact same restored-volume panel a normal knob turn would — no
+    separate "Unmuted" screen, per Matt 2026-09-13."""
     global muted, pre_mute_volume, volume
     muted = not muted
     if muted:
         pre_mute_volume = volume
         volume = 0
+        subprocess.run(["amixer", "sset", "Speaker", "0%"], capture_output=True)
+        print("Muted")
+        show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, 0, muted=True))
     else:
-        volume = pre_mute_volume
-    subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
-    label = "Muted" if muted else "Unmuted"
-    print(label)
-    show_overlay(label, "")
+        print("Unmuted")
+        set_volume(pre_mute_volume)
 
 
-browse_enc.when_rotated = show_selection
-browse_btn.when_pressed = play_selected
+browse_enc.when_rotated = on_rotate
+browse_btn.when_pressed = on_browse_click
+back_btn.when_held = _on_back_held
+back_btn.when_released = _on_back_released
 vol_enc.when_rotated_clockwise = volume_up
 vol_enc.when_rotated_counter_clockwise = volume_down
 vol_btn.when_pressed = toggle_mute
@@ -536,33 +1812,55 @@ CONTROL_PORT = 8001
 
 
 def remote_next():
+    """Card modes tune immediately, matching the physical dial. Everywhere
+    else (treetop/browse/detail) just moves the highlight — note this
+    can't gate on `current_station_list()` being non-empty, since treetop
+    and detail aren't station lists at all (an empty check there was a
+    real bug: it silently no-opped Next/Prev while in the treetop menu,
+    caught live 2026-09-13)."""
     browse_enc.steps += 1
-    play_selected()
+    if mode == MODE_NOW_PLAYING:
+        play_selected()
+    else:
+        render()
 
 
 def remote_prev():
     browse_enc.steps -= 1
-    play_selected()
+    if mode == MODE_NOW_PLAYING:
+        play_selected()
+    else:
+        render()
 
 
 def remote_select():
-    """Equivalent of the Browse button. Redundant with next/prev (which
-    already play immediately, unlike ia_favorites' select/drill-in model)
-    but included so the shared mirror page has the same button set on
-    either app — lets you replay the current station without moving."""
-    play_selected()
+    on_browse_click()
 
 
 def remote_back():
-    """No station hierarchy to back out of here (flat list) — a no-op,
-    present only so the shared mirror page's Back button doesn't 404."""
-    pass
+    on_back_short()
+
+
+def remote_kill():
+    """Same self-signal pattern already used for launcher.py's exit-to-
+    launcher gesture (hold-5s Back) — a background HTTP-handler thread
+    can't just exit the process (SystemExit there only kills that one
+    thread, not the app), so send the process a real SIGINT instead. That
+    runs through the exact same clean shutdown path as pressing Ctrl+C at
+    the console (stop_playback/module_exit in the try/finally below).
+    Sets shutting_down immediately, right here, rather than waiting for
+    the main thread to notice the signal — closes the race window as
+    early as possible (see shutting_down's own comment above)."""
+    global shutting_down
+    shutting_down = True
+    os.kill(os.getpid(), signal.SIGINT)
 
 
 def control_state():
-    call, _, _, _, _ = current_station()
     return {
-        "station": call,
+        "station": playing_call,
+        "mode": mode,
+        "list": " | ".join(playing_breadcrumb) if mode == MODE_NOW_PLAYING else None,
         "live": stream_confirmed,
         "failed": stream_failed,
         "volume": volume,
@@ -579,6 +1877,7 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/volume_up": volume_up,
         "/volume_down": volume_down,
         "/mute": toggle_mute,
+        "/kill": remote_kill,
     }
 
     def _send_json(self, code, payload):
@@ -621,17 +1920,27 @@ def start_control_server():
 
 
 set_volume(volume)
-draw_card()
+# Boot into Starred instead of Presets once there are enough favorites to
+# make that the more useful default — same "autoplay from the top of the
+# list" pattern Presets/Starred already use on manual entry (Matt
+# 2026-09-13: "if a user has more than 5 favorites, then the app starts
+# in that list").
+if len(favorite_calls) > 5:
+    playing_list_kind, playing_list_ref = "list", ("STARRED", favorite_stations())
+    playing_breadcrumb = ["Starred"]
+render()
 start_ticker()
 threading.Thread(target=prefetch_all_weather, daemon=True).start()
+threading.Thread(target=prefetch_all_geo, daemon=True).start()
 start_control_server()
 play_selected()  # auto-play the first station on boot — don't make someone nudge the dial to hear anything
-print("Browse: turn to browse, press to play. Volume: turn to adjust, press to mute. Ctrl+C to quit.")
+print("Browse: turn to browse, press to favorite. Back: menu. Hold Back: exit to launcher. Ctrl+C to quit.")
 
 try:
     pause()
 except KeyboardInterrupt:
     pass
 finally:
+    shutting_down = True  # defense-in-depth for a direct Ctrl+C, not just remote_kill()
     stop_playback()
     disp.module_exit()
