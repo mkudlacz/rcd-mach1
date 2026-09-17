@@ -25,7 +25,7 @@ triggers) — a physical way to switch apps without needing a phone."""
 import os
 import sys
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
-from lib import LCD_1inch69
+from lib import LCD_2inch
 from PIL import Image, ImageDraw, ImageFont
 from gpiozero import RotaryEncoder, Button
 from signal import pause
@@ -328,6 +328,7 @@ WIDGET_BORDER_COLOR = (50, 50, 50)
 
 display_lock = threading.Lock()  # only one thread may draw+push a frame at a time
 
+SCREEN_W = 320  # landscape card width — 2" panel (240x320 native portrait), was 280 on the 1.69" (240x280)
 PAD = 18
 BORDER_COLOR = (48, 44, 34)
 BORDER_INSET = 8
@@ -366,7 +367,7 @@ def dim(color, alpha):
 
 def draw_frame_border(draw):
     draw.rounded_rectangle(
-        [(BORDER_INSET, BORDER_INSET), (280 - BORDER_INSET, 240 - BORDER_INSET)],
+        [(BORDER_INSET, BORDER_INSET), (SCREEN_W - BORDER_INSET, 240 - BORDER_INSET)],
         radius=14, outline=BORDER_COLOR, width=2,
     )
 
@@ -431,7 +432,7 @@ def draw_dial_box(draw, y, h, playing_freq_str, tuning_mhz=None):
     analog radio's searching motion — Matt 2026-09-14). No station
     reads as tuned while that's happening; it settles once tuning_mhz
     goes back to None."""
-    x0, x1 = PAD, 280 - PAD
+    x0, x1 = PAD, SCREEN_W - PAD
     draw.rounded_rectangle([(x0, y), (x1, y + h)], radius=8, outline=WIDGET_BORDER_COLOR, width=1)
     mid_y = y + h / 2
     inset = 10
@@ -466,7 +467,7 @@ def truncate_to_width(draw, text, font, max_width):
     return text + "…"
 
 
-disp = LCD_1inch69.LCD_1inch69()
+disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(50)
@@ -671,7 +672,7 @@ def draw_now_playing_breadcrumb(draw, segments):
             if not is_last:
                 draw.text((cx, BREADCRUMB_Y), "  |  ", font=font_banner, fill=dim((60, 60, 60), BREADCRUMB_ALPHA))
                 cx += draw.textlength("  |  ", font=font_banner)
-    draw.line([(PAD, DIVIDER_Y), (280 - PAD, DIVIDER_Y)], fill=BORDER_COLOR, width=1)
+    draw.line([(PAD, DIVIDER_Y), (SCREEN_W - PAD, DIVIDER_Y)], fill=BORDER_COLOR, width=1)
 
 
 def draw_signal_pill(draw, left_x, cy, color, text):
@@ -698,15 +699,16 @@ def draw_signal_pill(draw, left_x, cy, color, text):
 
 
 def draw_card():
-    """Landscape 280x240 card, rotated to the panel's native 240x280
-    buffer. One Now Playing screen for every parent list (Presets,
+    """Landscape SCREEN_W x 240 card, rotated to the panel's native
+    240 x SCREEN_W buffer (320x240 on the 2" panel currently installed —
+    see SCREEN_W). One Now Playing screen for every parent list (Presets,
     Starred, All Stations, or a Discover filtered list) — see
     playing_list_kind/ref and current_station_list()."""
     if shutting_down:
         return  # don't touch the display once module_exit() may already be tearing it down
     station = current_station()
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
         draw_now_playing_breadcrumb(draw, playing_breadcrumb)
@@ -780,7 +782,11 @@ def draw_card():
         ensure_weather_fresh(call)
         weather = WEATHER_CACHE.get(call)
         kind = SECTION_A_KINDS[ticker_index % len(SECTION_A_KINDS)]
-        section_a_w = 95  # Section A is the smaller of the two — the clock (Section B) always fills the rest
+        # Section A is the smaller of the two — the clock (Section B) always fills the rest.
+        # 95 was sized for the 280px-wide 1.69" card; on the 320px 2" card the 40px gained
+        # from SCREEN_W is split so both boxes actually use it, not just left as dead margin
+        # inside the clock box (Matt 2026-09-15: "actually using that extra 40px").
+        section_a_w = 95 + (SCREEN_W - 280) // 2
         a_suffix = None
         a_font = None
         if kind == "time":
@@ -809,7 +815,7 @@ def draw_card():
         widget_h = 53
         gap = 10
         section_b_x = x + section_a_w + gap
-        section_b_w = (280 - x) - section_b_x
+        section_b_w = (SCREEN_W - x) - section_b_x
 
         draw_widget_box(draw, x, widget_y, section_a_w, widget_h, a_big, a_small, big_suffix=a_suffix, big_font=a_font)
 
@@ -840,7 +846,7 @@ def draw_menu_list(title, items, idx, label_fn):
     if shutting_down:
         return
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
         draw.text((PAD, PAD), title[:26], font=font_org, fill=GOLD)
@@ -853,12 +859,12 @@ def draw_menu_list(title, items, idx, label_fn):
         visible = 5
         start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
         list_top = 58
-        inner_w = 280 - 2 * PAD
+        inner_w = SCREEN_W - 2 * PAD
 
         rows = list(range(start, min(len(items), start + visible)))
         for row in range(len(rows) - 1):
             row_y = list_top + row * row_h
-            draw.line([(PAD, row_y + row_h), (280 - PAD, row_y + row_h)], fill=(40, 40, 40), width=1)
+            draw.line([(PAD, row_y + row_h), (SCREEN_W - PAD, row_y + row_h)], fill=(40, 40, 40), width=1)
 
         for row, i in enumerate(rows):
             is_sel = (i == idx)
@@ -866,7 +872,7 @@ def draw_menu_list(title, items, idx, label_fn):
             label = label_fn(items[i])
             font = font_row_sel if is_sel else font_row
             if is_sel:
-                draw.rectangle([(PAD - 4, row_y), (280 - PAD + 4, row_y + row_h)], fill=GOLD)
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
             color = BG if is_sel else DIM
             label = truncate_to_width(draw, label, font, inner_w)
             _, top, _, bottom = draw.textbbox((0, 0), label, font=font)
@@ -897,7 +903,7 @@ def draw_detail_view():
     actions = current_detail_actions()
     idx = browse_enc.steps % len(actions)
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
 
@@ -907,12 +913,12 @@ def draw_detail_view():
         call_w = draw.textlength(call, font=font_call2)
         draw.text((x + call_w + 8, PAD + 8), station["freq"], font=font_freq, fill=DIM)
 
-        inner_w = 280 - 2 * x
+        inner_w = SCREEN_W - 2 * x
         draw.text((x, 66), truncate_to_width(draw, station["org"], font_org, inner_w), font=font_org, fill=WHITE)
         draw.text((x, 90), station["city_state"], font=font_city, fill=DIM)
         if station.get("genre"):
             draw.text((x, 112), truncate_to_width(draw, station["genre"], font_meta, inner_w), font=font_meta, fill=DIM)
-        draw.line([(x, 134), (280 - x, 134)], fill=(45, 45, 45), width=1)
+        draw.line([(x, 134), (SCREEN_W - x, 134)], fill=(45, 45, 45), width=1)
 
         action_labels = {
             "listen": "▶  Listen",
@@ -925,7 +931,7 @@ def draw_detail_view():
             row_y = list_top + i * row_h
             label = action_labels[action]
             if i == idx:
-                draw.rectangle([(x - 4, row_y), (280 - x + 4, row_y + row_h)], fill=GOLD)
+                draw.rectangle([(x - 4, row_y), (SCREEN_W - x + 4, row_y + row_h)], fill=GOLD)
                 draw.text((x, row_y + 4), label, font=font_org, fill=BG)
             else:
                 draw.text((x, row_y + 4), label, font=font_org, fill=DIM)
@@ -942,7 +948,7 @@ def draw_reorder_view():
     n = len(favorite_calls)
     value = (browse_enc.steps % n) + 1 if n else 1
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
 
@@ -952,11 +958,11 @@ def draw_reorder_view():
 
         big = str(value)
         big_w = draw.textlength(big, font=font_local_time)
-        draw.text(((280 - big_w) / 2, 108), big, font=font_local_time, fill=GOLD)
+        draw.text(((SCREEN_W - big_w) / 2, 108), big, font=font_local_time, fill=GOLD)
 
         caption = f"of {n}"
         cap_w = draw.textlength(caption, font=font_meta)
-        draw.text(((280 - cap_w) / 2, 172), caption, font=font_meta, fill=DIM)
+        draw.text(((SCREEN_W - cap_w) / 2, 172), caption, font=font_meta, fill=DIM)
 
         disp.ShowImage(canvas.rotate(90, expand=True))
 
@@ -1073,7 +1079,7 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     overlay_active = True
 
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
         if draw_fn is not None:
@@ -1382,7 +1388,11 @@ def enter_starred_list():
     global mode, active_browse_list
     active_browse_list = ("STARRED", favorite_stations())
     mode = MODE_BROWSE
-    browse_enc.steps = next((i for i, s in enumerate(active_browse_list[1]) if s["call"] == playing_call), 0)
+    # Index against current_station_list(), not active_browse_list[1] directly — the former
+    # already accounts for the Play All sentinel every MODE_BROWSE list gets prepended, the
+    # latter doesn't, which was leaving the highlight one row early (Matt 2026-09-16: "the
+    # list item above it is selected").
+    browse_enc.steps = next((i for i, s in enumerate(current_station_list()) if s.get("call") == playing_call), 0)
     render()
 
 
@@ -1391,7 +1401,7 @@ def enter_browse():
     global mode, active_browse_list
     active_browse_list = ("ALL STATIONS", ALL_STATIONS)
     mode = MODE_BROWSE
-    browse_enc.steps = next((i for i, s in enumerate(ALL_STATIONS) if s["call"] == playing_call), 0)
+    browse_enc.steps = next((i for i, s in enumerate(current_station_list()) if s.get("call") == playing_call), 0)
     render()
 
 
@@ -1643,8 +1653,9 @@ def leave_now_playing():
     else:  # "list"
         active_browse_list = playing_list_ref
         mode = MODE_BROWSE
-        items = playing_list_ref[1] if playing_list_ref else []
-        browse_enc.steps = next((i for i, s in enumerate(items) if s["call"] == playing_call), 0)
+        # current_station_list(), not playing_list_ref[1] directly — see the same fix in
+        # enter_starred_list()/enter_browse() for why (the Play All sentinel row).
+        browse_enc.steps = next((i for i, s in enumerate(current_station_list()) if s.get("call") == playing_call), 0)
     render()
 
 
@@ -1733,7 +1744,7 @@ def draw_volume_panel(draw, vol, muted=False):
     glyph (Matt 2026-09-13: "no more text... use the visual language
     we've created for the vol level")."""
     panel_w, panel_h = 148, 116
-    px0 = (280 - panel_w) // 2
+    px0 = (SCREEN_W - panel_w) // 2
     py0 = (240 - panel_h) // 2 - 6
     draw.rounded_rectangle(
         [(px0, py0), (px0 + panel_w, py0 + panel_h)],

@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Standalone HTTP launcher/chooser for the two Mach 1 apps
+(station_browser.py, ia_favorites.py) — lets the mirror page start,
+switch, or stop whichever app is running.
+
+Deliberately NOT the GPIO release/reclaim approach launcher.py was
+building (see project memory: that hit real, unfixed vendor-driver bugs
+— a shared SpiDev object, RST/DC pins never closed — and work there is
+paused). This sidesteps all of that: each app already cleanly releases
+its own GPIO/SPI/display resources on exit (disp.module_exit(), already
+proven working via the existing Ctrl+C and /kill paths), so this only
+ever needs to spawn a fresh `python3 <script>.py` subprocess and, when
+switching or stopping, cleanly signal whatever's currently running and
+wait for it to fully exit before starting anything new. No hardware
+hand-off logic lives here at all — that stays each app's own job.
+
+Runs continuously and independently of either app. Starts one; either
+app can still be killed from its own mirror controls too (port 8001) —
+this just adds start/switch, and a kill path that works even when
+neither app's own control server is reachable (nothing running to ask)."""
+import os
+import signal
+import subprocess
+import threading
+import http.server
+import json
+import time
+
+HOME = os.path.expanduser("~")
+APPS = {
+    "station_browser": os.path.join(HOME, "station_browser.py"),
+    "ia_favorites": os.path.join(HOME, "ia_favorites.py"),
+}
+LAUNCHER_PORT = 8002
+
+current_proc = None
+current_app = None
+lock = threading.Lock()  # serializes start/stop against each other; status reads stay lock-free (fine, non-critical)
+
+
+def running_app_name():
+    """Best-effort check for which app is actually running, independent
+    of this launcher's own tracking — also catches an app started
+    manually over SSH before the launcher ever knew about it."""
+    global current_proc, current_app
+    if current_proc is not None and current_proc.poll() is None:
+        return current_app
+    if current_proc is not None:
+        current_proc = None
+        current_app = None
+    try:
+        out = subprocess.run(["pgrep", "-af", "python3"], capture_output=True, text=True, timeout=5).stdout
+        for line in out.splitlines():
+            for name, path in APPS.items():
+                if path in line:
+                    return name
+    except Exception:
+        pass
+    return None
+
+
+def stop_current_locked(timeout=5):
+    """Caller must already hold `lock`.
+
+    Real bug found live 2026-09-13: on the timeout fallback, killing just
+    the python3 PID (current_proc.kill()) leaves its mpg123 child process
+    orphaned and still streaming — nothing ever signals mpg123 itself,
+    since normally it's station_browser.py/ia_favorites.py's own
+    stop_playback() that does that, and a hard-killed process never gets
+    to run it. That's what "runaway instances" / a stream that kept
+    playing after Stop was: an orphaned mpg123, not a second app process.
+    Fixed by killing the whole process group (python3 + its mpg123 child)
+    once the graceful SIGINT path has had its chance — see
+    start_new_session=True in start_app() below, which is what makes each
+    app's process group safely killable without touching this launcher
+    itself or anything else on the Pi."""
+    global current_proc, current_app
+    name = running_app_name()
+    if name is None:
+        return
+    if current_proc is not None:
+        current_proc.send_signal(signal.SIGINT)  # same clean shutdown path Ctrl+C / the mirror's own kill button use
+        try:
+            current_proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(current_proc.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            current_proc.wait()
+    else:
+        # Not something this launcher started (e.g. launched by hand over
+        # SSH), so no process-group isolation to lean on here — signal it
+        # directly by matching the script path, and separately sweep any
+        # orphaned mpg123 by name. Broader than the tracked path above,
+        # but acceptable: this device only ever runs mpg123 for these two
+        # apps, and this branch is already the rare manual-start case.
+        subprocess.run(["pkill", "-INT", "-f", APPS[name]])
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if running_app_name() is None:
+                break
+            time.sleep(0.3)
+        else:
+            subprocess.run(["pkill", "-KILL", "-f", APPS[name]])
+        subprocess.run(["pkill", "-KILL", "-f", "mpg123"])
+    current_proc = None
+    current_app = None
+
+
+def stop_current():
+    with lock:
+        stop_current_locked()
+
+
+LOG_TAIL_LINES = 30
+LOG_TAIL_BYTES = 8000  # only read the tail of the file, not the whole thing
+
+
+def tail_log(name, lines=LOG_TAIL_LINES):
+    path = os.path.join(HOME, f"{name}.log")
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - LOG_TAIL_BYTES))
+            data = f.read().decode("utf-8", errors="replace")
+        return data.splitlines()[-lines:]
+    except FileNotFoundError:
+        return []
+
+
+def start_app(name):
+    global current_proc, current_app
+    if name not in APPS:
+        return False
+    with lock:
+        stop_current_locked()
+        logfile = open(os.path.join(HOME, f"{name}.log"), "a")
+        current_proc = subprocess.Popen(
+            # -u: unbuffered stdout — without it, Python block-buffers when
+            # writing to a file instead of a terminal, so both this log
+            # file and the mirror's live-tailing log box lag reality by
+            # however long it takes the buffer to fill (found live,
+            # 2026-09-13, while debugging why a real crash showed nothing).
+            #
+            # start_new_session=True: puts this process (and any mpg123
+            # child it later spawns) in its own process group, separate
+            # from this launcher's. Without it there's no safe way to
+            # force-kill a hung app's mpg123 child without also being able
+            # to accidentally take out this launcher itself.
+            ["python3", "-u", APPS[name]], cwd=HOME, stdout=logfile, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        current_app = name
+    return True
+
+
+class LauncherHandler(http.server.BaseHTTPRequestHandler):
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/status":
+            self._send_json(200, {"running": running_app_name()})
+        elif self.path == "/logs":
+            name = running_app_name()
+            self._send_json(200, {"running": name, "lines": tail_log(name) if name else []})
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path == "/stop":
+            stop_current()
+            self._send_json(200, {"running": running_app_name()})
+        elif self.path.startswith("/start/"):
+            name = self.path[len("/start/"):]
+            if start_app(name):
+                self._send_json(200, {"running": running_app_name()})
+            else:
+                self._send_json(404, {"error": f"unknown app '{name}'"})
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        pass  # keep stdout focused on real events, not HTTP access noise
+
+
+if __name__ == "__main__":
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", LAUNCHER_PORT), LauncherHandler)
+    print(f"Mach 1 launcher listening on :{LAUNCHER_PORT}")
+    server.serve_forever()

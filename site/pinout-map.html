@@ -24,20 +24,20 @@
 <div class="page wide">
   <p class="eyebrow">Mach 1 — Mk.2C</p>
   <h1>GPIO Pinout Map</h1>
-  <p class="dek">Pi Zero 2W + Waveshare WM8960 Audio HAT + cabled display + two encoders. Encoder and WM8960 HAT pins are confirmed against real source; only the display's pins are still a proposed layout.</p>
+  <p class="dek">Pi Zero 2W + Waveshare WM8960 Audio HAT + cabled display + two encoders + Back button. Encoder, WM8960 HAT, and display pins are all confirmed against real source; the display pinout is the same 8 wires for both the outgoing 1.69" panel and the incoming 2" panel — a same-connector swap, not a rewire.</p>
 
   <section>
     <div class="verify" style="margin-bottom:0;">
-      <p><strong>Can everything connect?</strong> Yes — zero conflicts. The WM8960 HAT's pins are now confirmed against its actual device tree overlay (<code>wm8960-soundcard.dts</code>, waveshareteam/WM8960-Audio-HAT on GitHub) — I²C on GPIO2/3, I²S on GPIO18/19/20/21, exactly the pattern the build doc had guessed from WhisPlay's convention.</p>
-      <p><strong>Still proposed, not confirmed:</strong> the display's 6 pins (RST, backlight, MOSI, DC, SCLK, CE0) — a reasonable layout, not pulled from a source file the way the encoder and HAT pins now are.</p>
+      <p><strong>Can everything connect?</strong> Yes — zero conflicts. The WM8960 HAT's pins are confirmed against its actual device tree overlay (<code>wm8960-soundcard.dts</code>, waveshareteam/WM8960-Audio-HAT on GitHub) — I²C on GPIO2/3, I²S on GPIO18/19/20/21. The display's 6 pins are confirmed against Waveshare's own wiki PDF for the 2" LCD Module (saved 2026-09-15) — same driver family (ST7789) and identical stock pinout to the 1.69" panel already wired in.</p>
+      <p><strong>One real, deliberate deviation from Waveshare's stock pinout:</strong> their default backlight pin is GPIO18 on <em>both</em> panels — that collides with the WM8960 HAT's I²S bit clock, also GPIO18. This project moves backlight to GPIO22 instead (a one-line edit in the vendor driver's <code>lcdconfig.py</code>, already made once for the 1.69" panel's copy of that file — expect to make the identical edit again in whatever fresh driver file ships for the 2" panel, since Waveshare copy-pastes this default across their whole small-LCD lineup).</p>
+      <p><strong>Also corrected 2026-09-15:</strong> GPIO17/Pin 11 was previously marked free. It isn't — both <code>station_browser.py</code> and <code>ia_favorites.py</code> wire the hardware Back button there (the WM8960 HAT's own spare "Custom buttons" pin, unclaimed by the HAT's driver itself, but claimed by this project's own code since).</p>
     </div>
   </section>
 
   <section>
     <h2>Legend</h2>
     <div class="legend">
-      <div class="item"><span class="tag good">Confirmed</span> encoder wiring, or WM8960 HAT (device tree overlay)</div>
-      <div class="item"><span class="tag warn">Proposed</span> Display — reasonable layout, not yet confirmed</div>
+      <div class="item"><span class="tag good">Confirmed</span> encoder wiring, WM8960 HAT (device tree overlay), Back button (in code), or display (Waveshare's own pinout doc)</div>
       <div class="item"><span class="tag free">Free</span></div>
       <div class="item"><span class="tag reserved-tag">Reserved</span> EEPROM ID — do not use</div>
     </div>
@@ -83,29 +83,43 @@
         </tbody>
       </table>
     </div>
-    <p class="section-note">A search-engine summary of the wiki page also claimed a button on GPIO17/Pin 11 — checked against the driver's C source and install script and found no such reference. Treating that as unconfirmed/likely wrong; Pin 11 (GPIO17) stays free.</p>
+    <p class="section-note">The HAT's own driver (its C source and install script) makes no reference to a button on GPIO17/Pin 11 — that pin is a spare, unclaimed "Custom buttons" header the HAT exposes but doesn't use itself. This project claims it for the hardware Back button instead — see below, not free.</p>
   </section>
 
   <section>
-    <h2>Display — proposed, not confirmed</h2>
-    <p class="section-note" style="margin-top:-8px;">A reasonable layout, not pulled from a source file the way the rows above now are. Confirm before wiring.</p>
+    <h2>Back button — confirmed</h2>
+    <p class="section-note" style="margin-top:-8px;">The WM8960 HAT's spare "Custom buttons" pin, wired to a dedicated hardware Back button in both <code>station_browser.py</code> and <code>ia_favorites.py</code> (short press = back/menu, long press ≈0.6s = exit to launcher).</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Board</th><th>Pin</th><th>BCM</th><th>Function</th></tr></thead>
         <tbody>
-          <tr><td>Display</td><td class="num">13</td><td class="num">GPIO27</td><td>RST</td></tr>
-          <tr><td>Display</td><td class="num">15</td><td class="num">GPIO22</td><td>Backlight</td></tr>
-          <tr><td>Display</td><td class="num">19</td><td class="num">GPIO10</td><td>SPI MOSI</td></tr>
-          <tr><td>Display</td><td class="num">22</td><td class="num">GPIO25</td><td>DC</td></tr>
-          <tr><td>Display</td><td class="num">23</td><td class="num">GPIO11</td><td>SPI SCLK</td></tr>
-          <tr><td>Display</td><td class="num">24</td><td class="num">GPIO8</td><td>SPI CE0</td></tr>
+          <tr><td>Back button</td><td class="num">11</td><td class="num">GPIO17</td><td>Button (short=back, hold=exit)</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
+  <section>
+    <h2>Display — confirmed, same 8 pins for the 1.69" and 2" panel</h2>
+    <p class="section-note" style="margin-top:-8px;">Confirmed against Waveshare's own wiki PDF for the 2" LCD Module (<code>research/2inch LCD Module - Waveshare Wiki.pdf</code>, saved 2026-09-15) — same ST7789 driver family, same stock pin table as the 1.69" panel already wired in, so this is a same-connector swap: unplug the old panel, plug in the new one, no rewiring. Backlight is the one pin deliberately overridden from Waveshare's own default (GPIO18 → GPIO22) on both panels, to avoid colliding with the WM8960 HAT's I²S bit clock — also GPIO18.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Board</th><th>Pin</th><th>BCM</th><th>Function</th></tr></thead>
+        <tbody>
+          <tr><td>Display</td><td class="num">13</td><td class="num">GPIO27</td><td>RST</td></tr>
+          <tr><td>Display</td><td class="num">15</td><td class="num">GPIO22</td><td>Backlight (overridden from stock GPIO18)</td></tr>
+          <tr><td>Display</td><td class="num">19</td><td class="num">GPIO10</td><td>SPI MOSI (DIN)</td></tr>
+          <tr><td>Display</td><td class="num">22</td><td class="num">GPIO25</td><td>DC</td></tr>
+          <tr><td>Display</td><td class="num">23</td><td class="num">GPIO11</td><td>SPI SCLK (CLK)</td></tr>
+          <tr><td>Display</td><td class="num">24</td><td class="num">GPIO8</td><td>SPI CE0 (CS)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="section-note">Plus VCC → 3.3V (Pin 1 or 17) and GND → any ground pin — Waveshare's doc lists both as unconditional, not GPIO-numbered.</p>
+  </section>
+
   <footer class="pagefoot">
-    <span class="dot">●</span> WM8960 HAT pins confirmed 2026-09-06 against waveshareteam/WM8960-Audio-HAT's device tree overlay · supersedes the archived WhisPlay-era pinout map
+    <span class="dot">●</span> WM8960 HAT pins confirmed 2026-09-06 against waveshareteam/WM8960-Audio-HAT's device tree overlay · display pins confirmed 2026-09-15 against Waveshare's own 2" LCD Module wiki PDF (same as the 1.69" panel's stock pinout, backlight overridden to GPIO22 on both) · GPIO17 corrected 2026-09-15 (Back button, not free) · supersedes the archived WhisPlay-era pinout map
   </footer>
 </div>
 
@@ -124,20 +138,20 @@
     8:  {bcm:"GPIO14", label:"free — UART TX, reserve for console", cls:"free"},
     9:  {bcm:"GND",  label:"free", cls:"free"},
     10: {bcm:"GPIO15", label:"free — UART RX, reserve for console", cls:"free"},
-    11: {bcm:"GPIO17", label:"free — available for optional button", cls:"free"},
+    11: {bcm:"GPIO17", label:"Back button (short=back, hold=exit)", cls:"good"},
     12: {bcm:"GPIO18", label:"WM8960 — I²S bit clock (confirmed)", cls:"good"},
-    13: {bcm:"GPIO27", label:"Display RST (proposed)", cls:"warn"},
+    13: {bcm:"GPIO27", label:"Display RST", cls:"good"},
     14: {bcm:"GND",  label:"free", cls:"free"},
-    15: {bcm:"GPIO22", label:"Display backlight (proposed)", cls:"warn"},
+    15: {bcm:"GPIO22", label:"Display backlight (overridden from stock GPIO18)", cls:"good"},
     16: {bcm:"GPIO23", label:"free", cls:"free"},
     17: {bcm:"3.3V", label:"Encoder VCC tie-in", cls:"good"},
     18: {bcm:"GPIO24", label:"free", cls:"free"},
-    19: {bcm:"GPIO10", label:"Display SPI MOSI (proposed)", cls:"warn"},
+    19: {bcm:"GPIO10", label:"Display SPI MOSI (DIN)", cls:"good"},
     20: {bcm:"GND",  label:"free", cls:"free"},
     21: {bcm:"GPIO9", label:"free — display has no MISO", cls:"free"},
-    22: {bcm:"GPIO25", label:"Display DC (proposed)", cls:"warn"},
-    23: {bcm:"GPIO11", label:"Display SPI SCLK (proposed)", cls:"warn"},
-    24: {bcm:"GPIO8", label:"Display SPI CE0 (proposed)", cls:"warn"},
+    22: {bcm:"GPIO25", label:"Display DC", cls:"good"},
+    23: {bcm:"GPIO11", label:"Display SPI SCLK (CLK)", cls:"good"},
+    24: {bcm:"GPIO8", label:"Display SPI CE0 (CS)", cls:"good"},
     25: {bcm:"GND",  label:"free", cls:"free"},
     26: {bcm:"GPIO7", label:"free", cls:"free"},
     27: {bcm:"ID_SD", label:"reserved — EEPROM ID", cls:"reserved-tag"},

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Browse Matt's favorited Internet Archive concerts (No Tape Left Behind /
 aadamjacobs collection) in an iPod-style column view: Browse encoder scrolls
-artists, press drills into that artist's shows, press again starts playing
-that show one track at a time. Once a show is playing, turning Browse skips
-directly to the next/previous track (no press needed) and the screen shows
-"Track N of M" instead of a cycling animation. A separate dedicated Back
-button (the WM8960 HAT's spare GPIO17 pin) backs out a level — Tracks to
-Shows, then Shows to Artists. Volume's mute is disabled for now since that
-encoder's VCC still isn't wired (noisy without it). Real artist/venue/artwork
-pulled live from IA's own metadata API — nothing here is invented. Not the
-real app — a bring-up test."""
+artists, press drills into that artist's years, press again into that
+year's shows, press again starts playing that show one track at a time.
+Once a show is playing, turning Browse skips directly to the next/previous
+track (no press needed) and the screen shows "Track N of M" instead of a
+cycling animation. A separate dedicated Back button (the WM8960 HAT's spare
+GPIO17 pin) backs out a level — Tracks to Shows to Years to Artists.
+Volume's mute is disabled for now since that encoder's VCC still isn't
+wired (noisy without it). Real artist/venue/artwork pulled live from IA's
+own metadata API — nothing here is invented. Not the real app — a bring-up
+test."""
 import sys
 import os
 import re
@@ -21,13 +22,24 @@ import subprocess
 import threading
 import http.server
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
-from lib import LCD_1inch69
+from lib import LCD_2inch
 from PIL import Image, ImageDraw, ImageFont
 from gpiozero import RotaryEncoder, Button
 from signal import pause
+import signal
 
-FAVORITE_IDS_RAW = "ajc01146_superchunk2001-11-16,ajc01085_superchunk1998-02-22,ajc01084_superchunk1997-10-23,ajc01090_superchunk1997-10-22,ajc01094_stereolab-2006-03-11,ajc01075_stereolab-2004-04-07,ajc01307_stereolab-1997-11-13,ajc01306_stereolab-1996-05-10,ajc02580_lungfish_1996-04-09,ajc02581_lungfish_1992-09-23,ajc02582_lungfish_1994-04-22,ajc02118_ashtray_boy_1992-07-23,ajc02111_ashtray_boy_1993-11-01,ajc02112_ashtray_boy_1993-11-17,ajc02115_ashtray_boy_1994-11-06,ajc02116_ashtray_boy_1995-10-20,ajc02114_ashtray_boy_1995-12-29,ajc00038_ashtray_boy_1996-10-03,ajc00215_ashtray_boy_1997-09-13,ajc02659_ashtray_boy_1997-09-23,ajc02658_ashtray_boy_1997-10-07,ajc02663_ashtray_boy_1999-12-22,ajc02655_ashtray_boy_2000-01-23,ajc02664_ashtray_boy_2002-12-22,ajc02665_ashtray_boy_2007-07-17,ajc02660_ashtray_boy_2011-09-25,ajc02703_ashtray_boy_2011-10-11,ajc0259_ashtrayboy2013-12-27,ajc01883_ashtray_boy_2016-02-28,ajc00901_portastatic2003-04-09,ajc02572_the-replacements-1987-08-07,ajc02667_rem1987-11-04.aud,ajc02672_rem1987-11-05.sdchk.aud,ajc02573_the-replacements-1987-11-14,ajc01740_alexchilton1987-12-19,ajc00724_john-cale-1987-01-30,ajc01344_jesus-and-mary-chain-1986-03-23,ajc02571_thereplacements1986-04-11,ajc01170_mekons1986-06-29.ajcproject,ajc00917_sonic-youth-1986-07-17,ajc02668_rem1986-10-19.aud.flac24,ajc02362_bbragg1986-12-04.ajcproject,ajc02568_nickcaveandthebadseeds1986-10-24,ajc00770_minutemen1985-05-03.ajcproject,ajc02258_dm1985-03-22,ajc02686_acertain-ratio-1985-08-06,ajc01302_sonic-youth-1985-08-11soundcheck,ajc02569_nick-cave-1985-10-24,ajc01343_jesus-and-mary-chain-1985-12-14,huskerdu1984-06-16,ajc02077_thecure1984-11-09,ajc00855_dbs1984-12-05,huskerdu1984-10-14,ajc02681_acertain-ratio-1984-08-17,ajc00861_feelies_1988-03-19,ajc02551_CVB1988-07-15.ajcproject,ajc02871_theymightbegiants1988-04-15,ajc02338_bdp1988-05-18,ajc02170_bastro1988-07-03,ajc01173_mekons1988-07-15.ajcproject,ajc03018_thesugarcubes1988-08-11,ajc02106_art-ensemble-of-chicago-1988-08-31,ajc01215_pere-ubu-1988-09-23,ajc02552_CVB1988-10-08.ajcproject,ajc02872_theymightbegiants1988-10-28,ajc00916_sonic-youth-1988-11-05,mek1988-11-19.shnf,ajc02430_dinosaur-jr-1989-03-25,ajc02697_afghanwhigs1989-06-07,ajc00795_nirvana-1989-07-08,ajc02694_afghan-whigs-1989-07-19,ajc01216_pere-ubu-1989-07-16,ajc02698_afghan-whigs_1989-10-18,ajc02250_big-chief-1989-10-28,ajc02235_fugazi1989-11-29.ajcproject,ajc02236_fugazi1990-06-14.ajcproject,ajc02292_bastro-1990-08-02,ajc02274_archers-of-loaf-1994-08-04,ajc02273_archers-of-loaf-1994-02-12,ajc02298_archersofloaf1995-02-12,ajc02301_archersofloaf1993-11-24,ajc02300_archersofloaf1993-11-22,ajc02597_dinosaur-jr-1993-04-10,ajc01639_make-up_1996-06-16,ajc02048_courtney-barnett-2018-07-20,ajc01739_alexchilton_1987-10-07,abird2004-08-19,ajc00934_abird2003-09-06.ajcproject,ajc03019_bailter_space_1994-04-23,ajc02142_bailter_space_1995-07-14,ajc02075_beathappening1991-02-28,ajc02182_bedhead-1994-05-20,ajc02183_bedhead-1994-05-21,ajc02184_bedhead-1995-04-07,ajc0321_mekons2015-07-11.ajcproject,ajc00322_mekons2015-07-10.ajcproject,ajc00765_mekons2008-03-25.ajcproject,ajc00764_mekons2008-03-25.ajcproject,Mekons2007-10-12,ajc01182_mekons2007-10-12.ajcproject,ajc00763_mekons2007-09-28.late.ajcproject,ajc01181_mekons2007-09-28.early.ajcproject,mekons2004-03-28,mekons2004-03-27,ajc01179_mekons2003-07-11.ajcproject,ajc00906_mekons2002-09-14.ajcproject,ajc0904_mekons2002-09-13.ajcproject,ajc00905_mekons2002-09-13.ajcproject,ajc00903_mekons2002-09-12.ajcproject,mekons2002-03-04,ajc01178_mekons2002-03-04.ajcproject,mekons2001-10-14.alternative,ajc03159_pavement-1997-02-17,ajc03160_pavement-1997-02-15,ajc00812_pavement1992-06-13,ajc00811_pavement1992-06-12,ajc00810_pavement1992-06-10,ajc01214_pavement-1992-06-07,ajc03196_minutemen1985-11-03.ajcproject,ajc03201_new_order_1985-08-06,ajc03202_new_order_1986-11-21,ajc03200_new_order_1987-08-16,ajc03172_rachels_1996-02-25_aud,ajc03173_rachels_1996-02-25_sbd,ajc03187_nirvana-1989-09-30,ajc02985_tortoise2012-12-20.ajcproject,ajc02984_sea-and-cake-2012-12-20,ajc02982_kimdeal2012-12-18,ajc03161_mp2002-02-23.ajcproject,ajc02960_pinback2012-11-17.ajcproject,ajc02979_fred-armisen-2012-12,ajc02833_lou-barlow-2012-08-16,ajc00965_loubarlow2005-03-13,ajc02914_low1998-10-10.ajcproject,ajc02913_low1998-04-03.ajcproject,ajc02912_low1997-11-07.ajcproject,ajc01467_low1996-04-26.ajcproject,ajc01290_stimms-farmisen1998-04-05.ajcproject,ajc01289_stimms-farmisen1997-12-27.ajcproject,ajc01288_stimms-farmisen1997-05-15.ajcproject,ajc01060_pinback2003-03-18.ajcproject,ajc01059_pinback2003-03-30.ajcproject,ajc01020_pinback2004-04-17.ajcproject,ajc01010_pinback2006-04-30.ajcproject,ajc02809_pinback2012-06-17.ajcproject,ajc01834_pinback2014-09-19.ajcproject,ajc03017_thesugarcubes1987-12-11,ajc02553_CVB1987-10-31.ajcproject,huskerdu1987-10-09,ajc02555_cannanes_1991-05-04,ajc02556_cannanes_1996-03-07,ajc01514_reports_1997-07-26,ajc01515_reports_1997-10-17,ajc01681_busdriver-2008-09-12,ajc01331_lemonheads-2009-06-19,ajc01184_mob2002-11-22.ajcproject,mob2004-10-23.flac16,ajc00775_mob2006-07-30.ajcproject,ajc00776_mob2007-01-12.ajcproject,ajc00777_mob2007-11-16.ajcproject,ajc01185_mob2010-07-30.ajcproject,ajc00778_mob2010-07-31.ajcproject,ajc02856_mob2012-09-29.ajcproject,ajc01072_slint-2005-03-26,ajc00708_guided-by-voices-1994-10-01,huskerdu1985-06-23.early,huskerdu1985-06-23.late,ajc00860_thefeelies1986-09-26,ajc00581_cvb2003-01-18.ajcproject,ajc00580_CVB2003-01-18.early.ajcproject,mek1987-05-01.shnf,ajc01172_mekons1987-05-03.ajcproject,ajc01559_acollective2002-04-04.ajcproject,ajc02607_l7-1989-09-14,ajc02237_fugazi1991-08-06.ajcproject,ajc00699_fugazi1991-08-08.ajcproject,ajc01324_uncle-tupelo-1991-10-04,ajc01325_uncle-tupelo-1992-11-08,ajc02110_ashtray_1992-10-07,ajc02117_randall_lee_1992-06-06,ajc02987_afghanwhigs_1992-05-15,ajc02699_afghanwhigs1992-02-28,ajc02862_wilco-2011-12-13,ajc00992_wire_2002-09-14,ajc00895_wire_2003-06-25,0134_wire2013-07-19,ajc00256_wire_2015-06-11,ajc00258_wire_2015-06-12,ajc00257_wire_2015-06-13,ajc00255_wire2015-06-13,ajc01997_wire_2017-09-16,ajc02220_versus1993-06-03,ajc02216_versus1993-11-13,ajc02217_versus1994-06-11,ajc02218_versus1994-09-30,ajc02215_versus1996-05-11,ajc02787_versus1996-11-02,ajc02788_versus1996-11-02,ajc02789_versus1997-04-12,ajc02790_versus1998-05-28,ajc02785_versus2000-05-11,ajc02786_versus2000-10-26,ajc00887_versus2003-01-11,ajc00888_versus2004-04-10,ajc01489_trans-am-1996-06-07,ajc01319_tortoise2005-07-16.ajcproject,ajc01087_tobinsprout2003-05-23,ajc02873_theymightbegiants1988-12-16early,ajc02874_theymightbegiants1988-12-16late,ajc00987_the_wedding_present_2005-04-23,ajc01005_the_wedding_present_2005-04-24,ajc00988_wedding-present-2006-03-12,ajc00876_the_wedding_present_2010-04-16,ajc02753_wedding-present-2012-03-27,ajc01746_wedding-present-2017-04-21,ajc02030_the-wedding-present_2018-03-26,ajc00875_unicorns2003-12-04,ajc01131_the_shins_2001-08-24,ajc01132_theshins2002-08-02,ajc01089_sea-and-cake-2011-05-21,ajc01088_sea-and-cake-2002-11-29,ajc00212_the_regrets_1997-08-30,ajc02674_thegoodlife2001-11-16,ajc02673_thegoodlife2003-03-07,ajc00962_folk_implosion_2000-02-29,ajc00963_folk_implosion_2000-02-29,ajc00685_flaming-lips-2003-05-03,ajc00854_creation_2002-09-18,ajc00852_clean_2003-06-07,ajc02766_the_clean_2010-09-30,ajc01826_the_clean_2014-08-18,0208_breeders_2013-12-14,ajc02944_anniversary2001-04-08.ajcproject,ajc02945_anniversary2002-05-26.ajcproject,ajc02207_amps1995-10-31,ajc01308_television2001-05-10,ajc00190_teen-idols-1996-10-10,ajc01427_starlightmints2007-05-03,ajc01091_spoon2003-06-21.ajcproject,ajc00050_spent_1996-11-08,ajc00918_sonicyouth2002-08-17,ajc00919_sonic-youth-2002-08-18,ajc00920_sonicyouth2006-08-05,ajc00921_sonic-youth-2007-07-13,ajc01304_sonic-youth-2009-06-27,ajc01305_sonic-youth-2009-06-28,ajc00329_slint2014-05-10,ajc01336_sharonjones-dapkings2005-02-18,ajc01076_sebadoh-2004-04-20,ajc02715_sebadoh-2011-10-30,ajc02834_sebadoh-2012-08-16,ajc0240_sebadoh_2013-11-10,0186_sebadoh2015-05-29,ajc0183_prekop-prewitt-2015-06-27,ajc01366_roky-erickson-2006-06-24,0132_reggiewatts2013-07-13,0130_reggiewatts2013-07-13,0131_reggiewatts2013-07-13,ajc00268_reggiewatts2015-07-11.ajcproject,ajc00815_pele-2003-12-22,ajc01013_pedro-the-lion-1999-03-03,ajc01014_pedro-the-lion-2001-07-07early,ajc00813_pedrothe-lion-2001-07-07,otc2005-07-29.mtrx.flac.16,ajc00800_otc2005-07-30.ajcproject,ajc02570_nickcaveandthebadseeds1989-02-18,ajc00784_nelscline2006-07-30.ajcproject,ajc00950_mogwai1997-10-15.ajcproject,ajc00954_mogwai1997-10-15.ajcproject,ajc00953_mogwai1999-09-10.ajcproject,ajc01187_mogwai2003-10-02.ajcproject,ajc01188_mogwai2011-04-29.ajcproject,ajc00323_mogwai2014-05-16.ajcproject,ajc01970_metz_2017-03-04,ajc01971_metz_2017-03-05,ajc01987_metz_2017-06-24,ajc0232_macmccaughan2015-07-23,ajc00092_lftwc_1997-10-12,ajc00245_lftwc_1999-02-13,ajc00296_liz-phair-1999-03-14,0143_lee-ranaldo-2013-05-27,ajc0229_lee-ranaldo-2013-10-13,ajc01629_laminated-cat-2010-04-30,ajc03020_karlhendrickstrio1993-12-31,ajc03021_karlhendrickstrio1994-04-23,ajc01627_karate-1996-06-21,ajc02512_jonathan-richman-1996-10-02,ajc02992_jflumberob-2007-05-31,ajc01828_jadfairdanielson2014-09-08,ajc01285_imperial-teen-2002-10-25,ajc00714_headoffemur2003-06-21,ajc01117_head_of_femur_2004-02-10,ajc01245_head_of_femur_2003-08-28,ajc01243_head_of_femur_2004-01-16,ajc01118_head_of_femur_2005-01-14,ajc00716_head_of_femur_2005-02-27,ajc01103_head_of_femur_2005-07-30,gbv-1995-04-05-chicago,ajc00710_guided-by-voices-1995-04-06,ajc00711_gbv-1999-12-10,0162_grifters-2015-01-15,ajc02456_fugazi1993-05-28.ajcproject,fajc02455_fugazi1993-05-29.ajcproject,ajc02457_fugazi1993-09-03.ajcproject,ajc02450_fuck1996-03-27,ajc01542_frenchkicks2007-01-10,ajc01850_dungen-2015-10-12,ajc01461_drdog2007-01-11,ajc02434_dirty-three-1995-03-21,ajc02435_dirty-three-1995-05-20,ajc02436_dirty-three-1997-11-07,ajc02814_dinosaur-jr-2012-06-22,ajc02815_dinosaur-jr-2012-06-23,ajc00102_cursive_1997-11-30,ajc00587_capn-jazz-2010-07-17,ajc00588_capn-jazz-2010-07-18,ajc00579_camera-obscura-2004-07-21,ajc00943_bright_eyes_2003-07-30,0124_breeders2013-07-20,ajc02350_boys_life_1994-12-22,ajc02351_boys-life-1995-01-28,ajc02352_boys-life-1995-02-25,ajc02353_boys-life-1995-03-01,ajc02354_boys-life-1995-06-09,ajc02355_boys-life-1995-08-18,ajc02356_boys-life-1995-08-28,ajc01628_boys_life_1996-06-21,ajc02308_blonde-redhead-1995-11-21,ajc02309_blonde-redhead-1996-05-23,ajc02159_blast-off-country-style_1994-09-30,ajc02160_blastoffcountrystyle_1996-04-08,ajc00899_big-star-1999-05-06,ajc02248_bettie1993-03-27,ajc02247_bettie1993-10-29,ajc02249_bettie1997-05-21,ajc02678_bettieserveert2003-04-04,ajc02296_bastro-1989-01-06,ajc02293_bastro-1991-01-13,ajc02289_bastro-1991-07-06,ajc02290_bastro-1991-09-11,ajc02294_bastro1991-09-21,ajc02194_air_miami_1994-09-30,ajc02196_air-miami-1995-02-24,ajc02195_air-miami-1995-10-13,ajc00069_lambchop_1997-05-31,ajc00748_lambchop2002-03-09,ajc03221_thesmiths_1986-08-15,ajc03220_thesmiths_1985-06-07,ajc03203_faithnomore_1987-06-13,ajc03218_jefftweedy_2002-06-12,ajc00789_neutralmilkhotel1997-05-01,ajc01962_air-credits-2017-02-19,ajc01693_roots-of-orchis-2000-07-24,ajc02696_theafghanwhigs_1989-03-24,ajc02695_theafghanwhigs_1991-05-23,ajc02539_markrobinson_2000-10-26,ajc02897_alexchilton_1992-01-25,ajc02527_rjd2_2004-05-20,ajc03424_sixfingersatellite_1993-07-18,ajc03212_publicenemy_2008-07-18,ajc03483_sineadoconnor_1988-04-11,ajc03425_sixfingersatellite_1993-09-26,ajc03199_neworder_1987-12-10,ajc02544_rocketfromthecrypt_2000-12-02,ajc02898_ray-davies-1996-11-16,ajc03431_chavez_1996-12-03,ajc03432_chavez_1997-09-16,ajc03078_thechills_2019-02-27,ajc02523_rivalschools_2001-09-27,ajc02524_rivalschools_2001-12-11,ajc02199_all-1989-05-26,ajc00706_gorkys-zygotic-mynci-2002-03-07,ajc03523_wilco1994-11-23,ajc03197_sfseals_1995-10-20,ajc03574_thechills_1987-12-11,ajc03611_thepixies_1989-08-10,ajc03605_califone_2000-03-13,ajc03566_trenchmouth_1990-12-16,ajc03600_socialdistortion_1992-05-08,ajc03598_guidedbyvoices_1995-09-13,ajc03595_cameraobscura_2004-07-21,ajc03583_thechills_1992-09-27,ajc03582_thechills_1992-09-26,ajc03581_thechills_1992-09-25,ajc03580_thechills_1990-05-26,ajc03579_thechills_1990-04-28,ajc03578_thechills_1990-04-30,ajc03577_thechills_1990-04-30,ajc03576_thechills_1990-04-28,ajc03194_silverscooter_2001-04-21,ajc03517_galaxie500_1989-03-29,ajc03505_jefftweedy_2000-10-02,ajc03080_thedreamsyndicate_2019-06-01,ajc03058_metz_2013-05-12,ajc02896_alexchilton_1990-11-10,ajc03569_x_1984-10-12,ajc02951_squarepusher2012-11-03,ajc03626_stereolab_1993-10-15,ajc03625_stereolab_1993-10-13,ajc03621_stereolab_1993-12-09,ajc03617_rodan_1994-02-11,ajc03614_rodan_1993-10-23,ajc03613_pixies_1988-06-04,ajc03610_pixies_1989-09-15,ajc03609_pixies_1992-01-31,ajc03567_tortoise_2004-05-20,ajc03529_tortoise_1996-01-06,ajc03516_galaxie500_1990-10-12,ajc03111_thurstonmooregroup_2019-12-13,ajc03630_stereolab_1997-11-12,ajc03628_stereolab_1993-10-17,ajc03627_stereolab_1993-10-16,ajc03624_stereolab_1993-10-17,ajc03623_stereolab_1995-07-31,ajc03113_wire_2020-03-04,ajc03109_jefftweedy_2019-11-25,ajc03615_rodan_1993-11-12"
-FAVORITE_IDS = [i.strip() for i in FAVORITE_IDS_RAW.split(",") if i.strip()]
+_SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Favorited concert IDs live in ia_favorite_shows.json (next to this
+# script), not hardcoded here — same pattern as station_browser.py's
+# stations.json, for the same reason: easy to edit without touching code,
+# no drift risk from a giant inline literal (Matt 2026-09-16). Deliberately
+# NOT named favorites.json — station_browser.py already owns that filename
+# for its own starred-stations list, and the two scripts share a working
+# directory; a same-named file here silently clobbered it once already.
+FAVORITES_PATH = os.path.join(_SOFTWARE_DIR, "ia_favorite_shows.json")
+with open(FAVORITES_PATH) as f:
+    FAVORITE_IDS = json.load(f)
 
 CACHE_DIR = os.path.expanduser("~/ia_art_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -35,13 +47,92 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 INDEX_CACHE_FILE = os.path.expanduser("~/ia_index_cache.json")
 INDEX_CACHE_MAX_AGE = 7 * 24 * 3600  # refresh weekly; the collection grows over time
 
-VENUE_CACHE_FILE = os.path.expanduser("~/ia_venue_cache.json")
-VENUE_CACHE_MAX_AGE = 7 * 24 * 3600  # same cadence as the index cache
+VENUE_CACHE_FILE = os.path.expanduser("~/ia_venue_cache.json")  # permanent — see build_venue_cache()
+
+# Historical weather for a show's date, and "on this day" Chicago history —
+# same two data sources NTLB's "On This Date" section uses (app.js,
+# fetchDayContext). Both permanent caches, same reasoning as the venue
+# cache: a date in the past isn't going to change.
+DAY_WEATHER_CACHE_FILE = os.path.expanduser("~/ia_day_weather_cache.json")
+_day_weather_cache = {}
+if os.path.exists(DAY_WEATHER_CACHE_FILE):
+    with open(DAY_WEATHER_CACHE_FILE) as f:
+        _day_weather_cache = json.load(f)
+
+with open(os.path.join(_SOFTWARE_DIR, "chicago-history.json")) as f:
+    CHICAGO_HISTORY = json.load(f)
+
+# Same WMO weather-code table station_browser.py already uses and has
+# proven against real data — not re-derived.
+WEATHER_CODE_TEXT = {
+    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Fog",
+    51: "Light drizzle", 53: "Drizzle", 55: "Dense drizzle",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain",
+    71: "Light snow", 73: "Snow", 75: "Heavy snow",
+    80: "Rain showers", 81: "Rain showers", 82: "Violent showers",
+    95: "Thunderstorm",
+}
+
+
+def ensure_day_weather_fresh(date_key):
+    """Non-blocking, same pattern as station_browser.py's own
+    ensure_weather_fresh — kick off a background fetch and return
+    immediately; the view shows a loading placeholder until the cache
+    actually has this date."""
+    if date_key not in _day_weather_cache:
+        threading.Thread(target=fetch_day_weather, args=(date_key,), daemon=True).start()
+
+
+def fetch_day_weather(date_key):
+    """Historical weather for one date — Open-Meteo's *archive* API, not
+    the forecast API station_browser.py's own weather widget uses, since
+    this needs a specific date in the past rather than "now". Same fixed
+    Chicago coordinate NTLB's own call uses. Permanent cache; only ever
+    hits the network for a date not seen before."""
+    if date_key in _day_weather_cache:
+        return _day_weather_cache[date_key]
+    result = None
+    try:
+        url = (
+            "https://archive-api.open-meteo.com/v1/archive"
+            f"?latitude=41.8781&longitude=-87.6298&start_date={date_key}&end_date={date_key}"
+            "&daily=temperature_2m_max,weathercode,sunset&timezone=America%2FChicago&temperature_unit=fahrenheit"
+        )
+        with urllib.request.urlopen(url, timeout=15) as r:
+            data = json.load(r)
+        hi = data["daily"]["temperature_2m_max"][0]
+        if hi is not None:
+            code = data["daily"]["weathercode"][0]
+            condition = WEATHER_CODE_TEXT.get(code, "—")
+            sunset_dt = datetime.datetime.fromisoformat(data["daily"]["sunset"][0])
+            sunset_str = sunset_dt.strftime("%I:%M %p").lstrip("0")
+            result = {"temp": f"{round(hi)}°F", "condition": condition, "sunset": sunset_str}
+    except Exception as e:
+        print(f"Day-weather fetch failed for {date_key}: {e}")
+    _day_weather_cache[date_key] = result
+    try:
+        with open(DAY_WEATHER_CACHE_FILE, "w") as f:
+            json.dump(_day_weather_cache, f)
+    except Exception as e:
+        print("Warning: could not write day-weather cache:", e)
+    return result
+
+
+def chicago_history_for(date_key):
+    """chicago-history.json entries are lists (a date can have >1 entry) —
+    NTLB just joins them; here, one per cycle is plenty for a small
+    screen, so the first entry only, with its leading "YYYY · " trimmed
+    the same way NTLB's own rendering does."""
+    entries = CHICAGO_HISTORY.get(date_key)
+    if not entries:
+        return None
+    entry = entries[0] if isinstance(entries, list) else entries
+    return re.sub(r"^\d{4}\s*·\s*", "", entry)
 
 # Venue -> Chicago neighborhood data, straight from the NTLB web app
 # (Internetarchiveplayer/js/chibar-venues.json, venue-overrides.json) — not
 # reimplemented, the actual same files, kept next to this script.
-_SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_SOFTWARE_DIR, "chibar-venues.json")) as f:
     _CHIBAR_RAW = json.load(f)
 with open(os.path.join(_SOFTWARE_DIR, "venue-overrides.json")) as f:
@@ -86,20 +177,23 @@ def get_venue_neighborhood(venue_name):
 
 FONT_PATH = '/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python/Font/Inter.ttf'
 GOLD = (201, 162, 39)
-ORANGE = (214, 122, 40)  # same accent as station_browser.py's "Live" orange, for consistency
+ORANGE = (214, 122, 40)  # same value as station_browser.py's LIVE_ORANGE — re-added 2026-09-13 for the
+                          # progress box's "N of M" label, matching how station_browser.py uses orange
 NOW_PLAYING_BAND = (51, 51, 51)  # "80% grey" (print convention: 80% black) — replaces the orange band, 2026-09-13
 DIM = (140, 140, 140)
 FAINT = (90, 90, 90)
 WHITE = (235, 235, 235)
 BG = (17, 17, 17)
 BORDER_COLOR = (48, 44, 34)
+WIDGET_BORDER_COLOR = (50, 50, 50)  # same as station_browser.py's widget boxes
+SCREEN_W = 320  # landscape card width — 2" panel (240x320 native portrait), was 280 on the 1.69" (240x280)
 PAD = 22
 BORDER_INSET = 8
 
 
 def draw_frame_border(draw):
     draw.rounded_rectangle(
-        [(BORDER_INSET, BORDER_INSET), (280 - BORDER_INSET, 240 - BORDER_INSET)],
+        [(BORDER_INSET, BORDER_INSET), (SCREEN_W - BORDER_INSET, 240 - BORDER_INSET)],
         radius=14, outline=BORDER_COLOR, width=2,
     )
 
@@ -165,14 +259,28 @@ def truncate_to_width(draw, text, font, max_width):
 
 
 def format_date_pretty(date_str):
-    """'2026-03-05...' -> 'Mar 5 2026', matching the web app's bill-date-full style."""
+    """'2026-03-05...' -> 'Wed, Mar 5, 2026' — full date with 3-char
+    weekday, only used on Now Playing (Matt 2026-09-13: "only add this
+    attribute here") — the Shows list uses the separate, year-less
+    format_date_short below, unaffected by this."""
     try:
         d = datetime.datetime.strptime((date_str or "")[:10], "%Y-%m-%d")
-        return f"{d.strftime('%b')} {d.day} {d.year}"
+        return f"{d.strftime('%a')}, {d.strftime('%b')} {d.day}, {d.year}"
     except Exception:
         return (date_str or "")[:10]
 
-disp = LCD_1inch69.LCD_1inch69()
+
+def format_date_short(date_str):
+    """'2026-03-05...' -> 'Mar 5' — no year, for the Shows list, where the
+    year's already shown once in the header (Artist · Year) — repeating
+    it on every row would be redundant (Matt 2026-09-13)."""
+    try:
+        d = datetime.datetime.strptime((date_str or "")[:10], "%Y-%m-%d")
+        return f"{d.strftime('%b')} {d.day}"
+    except Exception:
+        return (date_str or "")[:10]
+
+disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(50)
@@ -192,7 +300,7 @@ def fetch_index():
         print("Cached index is older than a week, refreshing...")
 
     url = ("https://archive.org/advancedsearch.php?q=collection:aadamjacobs"
-           "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&fl[]=coverage"
+           "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&fl[]=coverage&fl[]=downloads"
            "&rows=9999&output=json")
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
@@ -236,16 +344,27 @@ print(f"Loaded {len(ARTIST_NAMES)} artists, {sum(len(v) for v in artists.values(
       f"({missing} favorited IDs not found in the collection index).")
 
 LEVEL_ARTISTS = 0
-LEVEL_SHOWS = 1
-LEVEL_TRACKS = 2
+LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
+LEVEL_SHOWS = 2
+LEVEL_TRACKS = 3
 level = LEVEL_ARTISTS
 selected_artist = None
+selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
 playing_artist = None      # the artist that actually owns selected_show — survives
                             # selected_artist getting cleared by backing out further
+playing_year = None        # same idea, for selected_year
 current_tracks = []        # [{"title":, "url":}, ...] for selected_show
 current_venue = None       # best-effort parse, see extract_venue()
 current_proc = None
+# Set True the instant shutdown begins (remote_kill, or the KeyboardInterrupt
+# handler at the bottom) and checked by every background thread/timer before
+# it does anything that touches the display or spawns a process. Without
+# this, a real bug confirmed live 2026-09-13: watch_track()'s auto-advance
+# could fire *during* shutdown, after stop_playback() had already run, and
+# spawn a brand new mpg123 that nothing was left to clean up — an actual
+# orphaned, still-playing process surviving the app's own exit.
+shutting_down = False
 # Guards the stop-old/start-new sequence in play_track(). Without it, a manual
 # skip (rotate the Browse encoder) and the auto-advance watcher below both
 # calling play_track() at nearly the same moment can each spawn their own
@@ -277,11 +396,21 @@ overlay_active = False
 overlay_timer = None
 
 
+def artist_years(artist):
+    return sorted({(d.get("date") or "")[:4] for d in artists.get(artist, []) if d.get("date")})
+
+
+def shows_for_year(artist, year):
+    return [d for d in artists.get(artist, []) if (d.get("date") or "")[:4] == year]
+
+
 def current_list():
     if level == LEVEL_ARTISTS:
         return ARTIST_NAMES
+    if level == LEVEL_YEARS:
+        return artist_years(selected_artist)
     if level == LEVEL_SHOWS:
-        return artists.get(selected_artist, [])
+        return shows_for_year(selected_artist, selected_year)
     return current_tracks
 
 
@@ -308,16 +437,57 @@ def fetch_show_metadata(identifier):
         return json.load(r)
 
 
+def parse_duration(length):
+    """IA's file 'length' field is a "MM:SS" string on every real sample
+    checked 2026-09-13 (a mix of shows/uploaders) — handles "H:MM:SS" too
+    since that's a real IA convention on longer files elsewhere in the
+    archive, and a bare-seconds numeric value as a last-resort fallback,
+    given how much format variance this collection's metadata has already
+    shown (see extract_venue's header_lines). None if unparseable/missing
+    — the time progress bar just shows nothing rather than guessing."""
+    if not length:
+        return None
+    try:
+        parts = [float(p) for p in str(length).split(":")]
+        seconds = 0.0
+        for p in parts:
+            seconds = seconds * 60 + p
+        return seconds
+    except (ValueError, TypeError):
+        return None
+
+
+def track_sort_key(f):
+    """Real bug, confirmed live 2026-09-13 against an actual 11-track
+    show: IA's 'track' field is a *string* ('1', '2', ... '10', '11'), and
+    the old code sorted on it directly — string sort puts '10' and '11'
+    right after '1', before '2', so track 10 ("Felo de Se") played as
+    "track 2 of 11" and track 11 ("Powder") as "track 3 of 11". Parses to
+    an actual int for real numeric order; a (0, n) vs (1, name) tag keeps
+    numeric-track and no-track-field files each internally sortable
+    without ever comparing an int to a string. Also handles a "N/total"
+    track field (a real IA convention elsewhere in the archive, not seen
+    on this collection's files so far, but cheap to handle defensively)."""
+    track = f.get("track")
+    if track:
+        try:
+            return (0, int(str(track).split("/")[0]))
+        except (ValueError, TypeError):
+            pass
+    return (1, f.get("name") or "")
+
+
 def extract_tracks(identifier, meta):
     files = meta.get("files", [])
     mp3s = [f for f in files if f.get("format") == "VBR MP3" and f.get("source") == "derivative"]
     if not mp3s:
         mp3s = [f for f in files if f.get("format") == "Flac" and f.get("source") == "original"]
-    mp3s.sort(key=lambda f: (f.get("track") or f.get("name")))
+    mp3s.sort(key=track_sort_key)
     return [
         {
             "title": f.get("title") or os.path.splitext(f["name"])[0],
             "url": f"https://archive.org/download/{identifier}/{f['name']}",
+            "duration": parse_duration(f.get("length")),
         }
         for f in mp3s
     ]
@@ -396,29 +566,62 @@ def extract_venue(meta):
     return None
 
 
+def draw_loading_progress(done, total, label="Loading venue data…"):
+    """Same visual language as the Now Playing time bar below — grey
+    wiping in over black — used here too so there's one consistent
+    "progress" idiom in the app rather than a different bar style per
+    screen."""
+    with display_lock:
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+
+        label_font = get_font(18, weight=600)
+        label_w = draw.textlength(label, font=label_font)
+        draw.text(((SCREEN_W - label_w) / 2, 96), label, font=label_font, fill=WHITE)
+
+        bar_left, bar_right = BORDER_INSET + 20, SCREEN_W - BORDER_INSET - 20
+        bar_top, bar_bottom = 132, 152
+        draw.rectangle([(bar_left, bar_top), (bar_right, bar_bottom)], fill=(0, 0, 0))
+        frac = (done / total) if total else 0
+        if frac > 0:
+            fill_right = bar_left + frac * (bar_right - bar_left)
+            draw.rectangle([(bar_left, bar_top), (fill_right, bar_bottom)], fill=NOW_PLAYING_BAND)
+
+        count_label = f"{done} / {total}"
+        count_font = get_font(14, weight=500)
+        count_w = draw.textlength(count_label, font=count_font)
+        draw.text(((SCREEN_W - count_w) / 2, bar_bottom + 12), count_label, font=count_font, fill=DIM)
+
+        disp.ShowImage(canvas.rotate(90, expand=True))
+
+
 def build_venue_cache():
     """Precompute venue for every favorited show up front, so the Shows
-    list can display it without a metadata fetch per row. Refreshed
-    weekly, same cadence and tradeoff already accepted for the collection
-    index cache — a real cost (one IA metadata fetch per show, ~350 of
-    them on a stale cache) but a rare, once-a-week one. Runs synchronously
-    at startup, same as the index fetch above; a cold cache means a real
-    multi-minute wait before the app is interactive — worth watching live
-    and revisiting as a background refresh if that proves disruptive."""
+    list can display it without a metadata fetch per row. Unlike the
+    collection index cache above, this data doesn't go stale — a 1986
+    concert's venue isn't going to change between now and next week — so
+    there's no weekly refresh here at all (an earlier version of this
+    copied that cadence from the index cache without actually checking
+    whether it applied; it doesn't, per Matt 2026-09-13). This is a
+    permanent, incrementally-filled cache: already-known venues are never
+    re-fetched, so the real cost — one IA metadata fetch per show, ~350 of
+    them — only happens once, ever, on the very first run (or whenever a
+    new identifier shows up in FAVORITE_IDS that isn't in the cache yet).
+    The old age-gated version had a real bug on top of the unnecessary
+    weekly cost: it returned the cache immediately whenever it was still
+    "fresh," skipping the check for newly-added favorites entirely until
+    the cache next went stale — this version always checks for anything
+    missing, every run, which is also just correct rather than a tradeoff."""
     cache = {}
     if os.path.exists(VENUE_CACHE_FILE):
-        age = time.time() - os.path.getmtime(VENUE_CACHE_FILE)
         with open(VENUE_CACHE_FILE) as f:
             cache = json.load(f)
-        if age < VENUE_CACHE_MAX_AGE:
-            print(f"Using cached venue data ({age / 3600:.1f}h old).")
-            return cache
-        print("Cached venue data is older than a week, refreshing...")
 
     all_shows = [d for shows in artists.values() for d in shows]
     missing = [d for d in all_shows if d["identifier"] not in cache]
     if missing:
-        print(f"Resolving venues for {len(missing)} shows (one-time weekly cost)...")
+        print(f"Resolving venues for {len(missing)} new/uncached shows...")
     for i, d in enumerate(missing):
         identifier = d["identifier"]
         try:
@@ -427,9 +630,12 @@ def build_venue_cache():
         except Exception as e:
             print(f"  Venue fetch failed for {identifier}: {e}")
             cache[identifier] = None
+        draw_loading_progress(i + 1, len(missing))
         if (i + 1) % 25 == 0:
             print(f"  ...{i + 1}/{len(missing)}")
 
+    if not missing:
+        return cache
     try:
         with open(VENUE_CACHE_FILE, "w") as f:
             json.dump(cache, f)
@@ -442,38 +648,70 @@ SHOW_VENUES = build_venue_cache()
 
 
 def show_label(d):
-    """Date + venue for one Shows-list row — neighborhood goes on the
-    Tracks/Now Playing view instead (see draw_tracks_view), where there's
-    room for it without crowding this compact list."""
-    date = format_date_pretty(d.get("date"))
+    """Date + venue for one Shows-list row — no year (the header already
+    shows "Artist · Year" once for the whole list, so repeating it on
+    every row would be redundant, Matt 2026-09-13)."""
+    date = format_date_short(d.get("date"))
     venue = SHOW_VENUES.get(d["identifier"])
-    return f"{date} — {venue}" if venue else date
+    return f"{date} • {venue}" if venue else date
 
 
 def draw_list():
+    """iPod/macOS-column-view style, per Matt 2026-09-13: a light
+    separator between each row, and the highlighted row set apart with a
+    bigger font (+~20%), a gold fill behind it, and scrolling instead of
+    truncating if it doesn't fit — mirroring the same draw_marquee_line
+    treatment Now Playing's text already gets, just applied to whichever
+    row is currently selected instead of a fixed set of lines. Separators
+    are drawn first, the highlight fill on top of them (so the highlight
+    reads as sitting above the list, not notched by a separator line
+    showing through its own bottom edge — a real bug caught live), then
+    each row's text last, vertically centered in its own row height."""
+    if shutting_down:
+        return  # don't touch the display once module_exit() may already be tearing it down
     items = current_list()
     if not items:
         return
     idx = current_index()
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
 
-        title = "ARTISTS" if level == LEVEL_ARTISTS else selected_artist.upper()
-        draw.text((PAD, PAD), title[:22], font=font_title, fill=GOLD)
+        if level == LEVEL_ARTISTS:
+            title = "ARTISTS"
+        elif level == LEVEL_YEARS:
+            title = selected_artist.upper()
+        else:
+            title = f"{selected_artist.upper()} · {selected_year}"
+        draw.text((PAD, PAD), title[:26], font=font_title, fill=GOLD)
 
+        row_h = 28
         visible = 5
         start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
-        y = 62
-        for i in range(start, min(len(items), start + visible)):
+        list_top = 58
+        inner_w = SCREEN_W - 2 * PAD
+
+        rows = list(range(start, min(len(items), start + visible)))
+
+        for row in range(len(rows) - 1):
+            row_y = list_top + row * row_h
+            draw.line([(PAD, row_y + row_h), (SCREEN_W - PAD, row_y + row_h)], fill=(40, 40, 40), width=1)
+
+        for row, i in enumerate(rows):
             is_sel = (i == idx)
-            label = items[i] if level == LEVEL_ARTISTS else show_label(items[i])
-            color = GOLD if is_sel else DIM
-            font = font_item_sel if is_sel else font_item
-            label = truncate_to_width(draw, label, font, 280 - 2 * PAD)
-            draw.text((PAD, y), label, font=font, fill=color)
-            y += 27
+            row_y = list_top + row * row_h
+            label = show_label(items[i]) if level == LEVEL_SHOWS else items[i]
+
+            if is_sel:
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
+                font = get_font(23, weight=600)
+                text_y = row_y + (row_h - line_height(font)) / 2
+                draw_marquee_line(canvas, draw, label, font, text_y, BG, PAD, inner_w, bg=GOLD, key="list_row")
+            else:
+                text_y = row_y + (row_h - line_height(font_item)) / 2
+                label = truncate_to_width(draw, label, font_item, inner_w)
+                draw.text((PAD, text_y), label, font=font_item, fill=DIM)
 
         playing = selected_show is not None and current_proc is not None
         tag = f"Playing: {selected_show.get('creator')}" if playing else "press to select"
@@ -482,52 +720,191 @@ def draw_list():
         disp.ShowImage(canvas.rotate(90, expand=True))
 
 
-TRACK_SCROLL_INTERVAL = 0.08
-TRACK_SCROLL_PX = 4
-track_title_scroll_x = 0
+TRACK_SCROLL_INTERVAL = 0.08  # redraw cadence for smooth animation — separate from MARQUEE_SPEED below,
+                               # which controls how fast text actually moves per redraw
 track_scroll_timer = None
+# Set by draw_marquee_line() each time it actually needs to scroll something
+# on the current draw, and checked right after that draw to decide whether
+# to keep ticking — self-terminating without needing to guess in advance
+# whether anything on a given screen needs it. Works the same way whether
+# it's the Now Playing block or a highlighted list row that's scrolling.
+_scroll_needed_this_draw = False
 
 
 def tick_track_scroll():
-    global track_title_scroll_x, track_scroll_timer
-    if level != LEVEL_TRACKS:
-        track_scroll_timer = None  # self-terminating — don't tick forever once we've left Tracks
-        return
-    track_title_scroll_x += TRACK_SCROLL_PX
+    global track_scroll_timer, _scroll_needed_this_draw
+    _scroll_needed_this_draw = False
     if not overlay_active:
-        draw_tracks_view()
+        if level == LEVEL_TRACKS:
+            draw_tracks_view()
+        else:
+            draw_list()
+    if not _scroll_needed_this_draw:
+        track_scroll_timer = None  # nothing scrolling right now — stop until something needs it again
+        return
     track_scroll_timer = threading.Timer(TRACK_SCROLL_INTERVAL, tick_track_scroll)
     track_scroll_timer.daemon = True
     track_scroll_timer.start()
 
 
 def ensure_track_scroll_running():
-    global track_scroll_timer
+    global track_scroll_timer, _scroll_needed_this_draw
+    _scroll_needed_this_draw = True
     if track_scroll_timer is None:
         track_scroll_timer = threading.Timer(TRACK_SCROLL_INTERVAL, tick_track_scroll)
         track_scroll_timer.daemon = True
         track_scroll_timer.start()
 
 
-def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width):
-    """Long track titles scroll instead of shrinking — shrinking to fit
-    (like the other lines here) makes a long title illegibly small; this
-    keeps it readable at a fixed size and lets it loop across the width
-    instead. Renders the text onto its own strip plus one blank gap, then
-    pastes a scrolling box_width-wide window of it, wrapping the window
-    across the strip's loop point for a seamless repeat instead of a jump."""
+PROGRESS_TICK_INTERVAL = 1.0  # a progress bar doesn't need the marquee's 80ms — once a second reads as smooth
+track_start_time = None
+progress_timer = None
+
+
+def tick_progress():
+    global progress_timer
+    if level != LEVEL_TRACKS or current_proc is None:
+        progress_timer = None  # self-terminating, same pattern as tick_track_scroll
+        return
+    if not overlay_active:
+        draw_tracks_view()
+    progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
+    progress_timer.daemon = True
+    progress_timer.start()
+
+
+# Weather/history row — a slow, gentle "hold, then slide fully off to the
+# left, then swap to the next piece" animation, not a scroll-and-loop
+# marquee (Matt 2026-09-13: "soothing... like a screensaver"). Module-level
+# state, not a per-key dict like draw_marquee_line's — there's only ever
+# one of these rows on screen.
+CONTEXT_HOLD_SECONDS = 6.0  # a little more breathing room, now that there are three pieces cycling
+CONTEXT_SLIDE_SPEED = 18  # px/second — slower still, per Matt 2026-09-13 ("kind of calming")
+CONTEXT_TICK_INTERVAL = 0.1
+context_phase = "hold"
+context_phase_start = 0.0
+context_fragment_index = 0
+context_ticker_timer = None
+
+
+def tick_context():
+    global context_ticker_timer
+    if level == LEVEL_TRACKS and not overlay_active:
+        draw_tracks_view()
+    context_ticker_timer = threading.Timer(CONTEXT_TICK_INTERVAL, tick_context)
+    context_ticker_timer.daemon = True
+    context_ticker_timer.start()
+
+
+def ensure_context_ticker_running():
+    global context_ticker_timer
+    if context_ticker_timer is None:
+        context_ticker_timer = threading.Timer(CONTEXT_TICK_INTERVAL, tick_context)
+        context_ticker_timer.daemon = True
+        context_ticker_timer.start()
+
+
+def draw_context_row(canvas, draw, fragments, y, font, color, box_left, box_width):
+    """Holds the current fragment still, then slides it fully off-screen
+    to the left before swapping to the next one and holding again — a
+    one-way exit, not the loop-back marquee draw_marquee_line does for
+    other lines. A fragment wider than the box just gets progressively
+    revealed as it slides through and off, rather than needing a separate
+    "does it fit" branch — the same motion handles both cases."""
+    global context_phase, context_phase_start, context_fragment_index
+    if not fragments:
+        return
+    context_fragment_index %= len(fragments)
+    text = fragments[context_fragment_index]
+    text_w = max(1, int(draw.textlength(text, font=font)))
+    h = line_height(font)
+    now = time.time()
+
+    if context_phase == "hold":
+        offset = 0
+        if now - context_phase_start >= CONTEXT_HOLD_SECONDS:
+            context_phase = "slide"
+            context_phase_start = now
+    else:
+        offset = (now - context_phase_start) * CONTEXT_SLIDE_SPEED
+        if offset >= text_w:
+            context_fragment_index = (context_fragment_index + 1) % len(fragments)
+            context_phase = "hold"
+            context_phase_start = now
+            offset = 0
+
+    ensure_context_ticker_running()
+    text_img = Image.new("RGB", (text_w, h), BG)
+    ImageDraw.Draw(text_img).text((0, 0), text, font=font, fill=color)
+    window = Image.new("RGB", (box_width, h), BG)
+    window.paste(text_img, (-int(offset), 0))  # PIL clips automatically past either edge
+    canvas.paste(window, (box_left, int(y)))
+
+
+def ensure_progress_timer_running():
+    global progress_timer
+    if progress_timer is None:
+        progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
+        progress_timer.daemon = True
+        progress_timer.start()
+
+
+MARQUEE_HOLD_SECONDS = 4.0  # how long a line sits still — both before its first scroll and again every
+                             # time it loops back to the start, so a fast-cycling screen doesn't feel
+                             # "too hyper" with text constantly in motion (Matt 2026-09-13)
+MARQUEE_SPEED = 24  # px/second — slower than an earlier version (~50px/s), same complaint
+_marquee_state = {}  # key -> {"text", "phase", "phase_start"} — per-line hold<->scroll state machine, so
+                      # four lines on Now Playing or a rapidly-changing list row don't stomp on each other
+
+
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, bg=BG, key="default"):
+    """Long lines scroll instead of shrinking — shrinking to fit makes
+    text illegibly small; this keeps it readable at a fixed size and lets
+    it loop across the width instead. Renders the text onto its own strip
+    plus one blank gap, then pastes a scrolling box_width-wide window of
+    it, wrapping the window across the strip's loop point for a seamless
+    repeat instead of a jump. `bg` must match whatever's actually behind
+    this line — defaults to the app background, but the highlighted list
+    row draws this over a gold fill instead, and needs that passed in or
+    the scroll strip's own padding shows as a wrong-colored patch. `key`
+    identifies which line this is (e.g. "artist", "list_row") so each
+    line's hold/scroll state is tracked independently. Two phases per
+    key: hold (static, MARQUEE_HOLD_SECONDS) and scroll (moving at
+    MARQUEE_SPEED until one full pass completes, then back to hold) —
+    not a continuous loop, so it reads as "read, then a glance of motion,
+    then read again" rather than constant movement."""
     text_w = max(1, int(draw.textlength(text, font=font)))
     h = line_height(font)
     if text_w <= box_width:
-        draw.text((box_left + (box_width - text_w) / 2, y), text, font=font, fill=color)
+        draw.text((box_left, y), text, font=font, fill=color)
+        _marquee_state.pop(key, None)
         return
+
+    now = time.time()
+    state = _marquee_state.get(key)
+    if state is None or state["text"] != text:
+        state = {"text": text, "phase": "hold", "phase_start": now}
+        _marquee_state[key] = state
+
     ensure_track_scroll_running()
     gap_px = box_width // 2
     period = text_w + gap_px
-    strip = Image.new("RGB", (period, h), BG)
+
+    if state["phase"] == "hold":
+        offset = 0
+        if now - state["phase_start"] >= MARQUEE_HOLD_SECONDS:
+            state["phase"] = "scroll"
+            state["phase_start"] = now
+    else:
+        offset = int((now - state["phase_start"]) * MARQUEE_SPEED)
+        if offset >= period:
+            state["phase"] = "hold"
+            state["phase_start"] = now
+            offset = 0
+
+    strip = Image.new("RGB", (period, h), bg)
     ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=color)
-    offset = track_title_scroll_x % period
-    window = Image.new("RGB", (box_width, h), BG)
+    window = Image.new("RGB", (box_width, h), bg)
     part1 = strip.crop((offset, 0, min(offset + box_width, period), h))
     window.paste(part1, (0, 0))
     if part1.width < box_width:
@@ -536,68 +913,131 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width):
     canvas.paste(window, (box_left, int(y)))
 
 
+
+
+def day_context_fragments(date_key):
+    """Play count (from IA's own stats, same bulk index fetch that
+    already builds the collection index — no extra network cost), then
+    weather as one combined line (temp • condition • Sunset at time),
+    then history as its own separate one — draw_context_row's hold/slide
+    animation provides the pacing between them, so no blank frames are
+    needed here. Built fresh every draw rather than fixed per-show, since
+    weather can finish loading between ticks."""
+    fragments = []
+    downloads = selected_show.get("downloads") if selected_show else None
+    if downloads:
+        try:
+            fragments.append(f"{int(downloads):,} plays")
+        except (ValueError, TypeError):
+            pass
+    ensure_day_weather_fresh(date_key)
+    weather = _day_weather_cache.get(date_key)
+    if weather:
+        fragments.append(f"{weather['temp']} • {weather['condition']} • Sunset at {weather['sunset']}")
+    history = chicago_history_for(date_key)
+    if history:
+        fragments.append(history)
+    return fragments
+
+
 def draw_tracks_view():
-    """Concert-poster style: date/artist/venue/track-title as one tightly-
-    grouped, vertically centered block, each of the first three lines
-    auto-sized as large as it can be while still fitting the card's width;
-    the track title scrolls instead (see draw_marquee_line) rather than
-    shrinking, since a long track name shrunk to fit would be illegible.
-    Below that, an orange band footer with the raw track position. Turning
-    the Browse encoder here skips tracks directly."""
+    """Left-justified stacked text (artist / song title / date / venue /
+    cycling weather-history fragment), a divider, then one progress box.
+    Neighborhood dropped from here 2026-09-13 ("for now", per Matt) —
+    date and venue split onto their own lines with the extra room that
+    freed, rather than one combined line. The Loading…/Playing Now status
+    line was dropped earlier the same day — the progress box staying at
+    zero fill already says "not playing yet" without its own text — and
+    that freed row carries the weather/history fragment (dim, not gold,
+    so it doesn't read as a status indicator) instead of a separate
+    footer strip. Every text line here scrolls instead of shrinking when
+    it doesn't fit (see draw_marquee_line) rather than shrink-to-fit, so
+    nothing here gets illegibly small; each line holds still before it
+    scrolls so a fast-changing screen stays readable. Turning the Browse
+    encoder skips tracks directly."""
+    if shutting_down:
+        return  # don't touch the display once module_exit() may already be tearing it down
     d = selected_show
     if d is None or not current_tracks:
         return
     idx = current_index()
+    date_key = (d.get("date") or "")[:10]
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
 
         artist = d.get("creator") or "Unknown Artist"
         if isinstance(artist, list):
             artist = artist[0]
-        date_pretty = format_date_pretty(d.get("date"))
-        inner_w = 280 - 2 * PAD
+        inner_w = SCREEN_W - 2 * PAD
 
-        band_top, band_bottom = 188, 226
-        divider_y = band_top - 8
-
-        date_font = fit_text(draw, date_pretty, inner_w, max_size=20, min_size=13, weight=600)
-        artist_font = fit_text(draw, artist, inner_w, max_size=48, min_size=22, weight=800)
-        lines = [(date_pretty, date_font, GOLD, False)]
-        lines.append((artist, artist_font, WHITE, False))
+        # Order per Matt 2026-09-13: artist, song title, date, venue,
+        # weather/history — left-justified, scrolling not shrinking.
+        # Artist gold, title white. Neighborhood back on the venue line
+        # (added, then dropped, then re-added same day) as "Venue |
+        # Neighborhood".
+        venue_line = current_venue or ""
         if current_venue:
             neighborhood = get_venue_neighborhood(current_venue)
-            venue_line = f"{current_venue} · {neighborhood}" if neighborhood else current_venue
-            venue_font = fit_text(draw, venue_line, inner_w, max_size=22, min_size=14, weight=500)
-            lines.append((venue_line, venue_font, DIM, False))
-        track_title = current_tracks[idx]["title"]
-        track_font = get_font(16, weight=600)
-        lines.append((track_title, track_font, DIM, True))
+            if neighborhood:
+                venue_line = f"{current_venue} | {neighborhood}"
 
-        gap = 4  # tight — a deliberately small gap, not a spread-out list
-        heights = [line_height(f) for _, f, _, _ in lines]
-        total_h = sum(heights) + gap * (len(lines) - 1)
-        zone_top, zone_bottom = PAD, divider_y - 6
-        y = zone_top + max(0, (zone_bottom - zone_top - total_h) / 2)
+        lines = [
+            ("artist", artist, get_font(38, weight=800), GOLD),
+            ("title", current_tracks[idx]["title"], get_font(24, weight=600), WHITE),
+            ("date", format_date_pretty(d.get("date")), get_font(16, weight=500), DIM),
+            ("venue", venue_line, get_font(16, weight=500), DIM),
+        ]
+        gap = 4
+        y = PAD
+        for key, text, font, color in lines:
+            if not text:
+                y += line_height(font) + gap
+                continue
+            draw_marquee_line(canvas, draw, text, font, y, color, PAD, inner_w, key=key)
+            y += line_height(font) + gap
 
-        for (text, font, color, is_track), h in zip(lines, heights):
-            if is_track:
-                draw_marquee_line(canvas, draw, text, font, y, color, PAD, inner_w)
-            else:
-                w = draw.textlength(text, font=font)
-                draw.text(((280 - w) / 2, y), text, font=font, fill=color)
-            y += h + gap
+        context_font = get_font(14, weight=500)
+        draw_context_row(canvas, draw, day_context_fragments(date_key), y, context_font, DIM, PAD, inner_w)
+        y += line_height(context_font) + gap
 
-        draw.line([(PAD, divider_y), (280 - PAD, divider_y)], fill=(45, 45, 45), width=1)
-        draw.rectangle([(BORDER_INSET + 2, band_top), (280 - BORDER_INSET - 2, band_bottom)], fill=NOW_PLAYING_BAND)
+        divider_y = y + 2
+        draw.line([(PAD, divider_y), (SCREEN_W - PAD, divider_y)], fill=(45, 45, 45), width=1)
+
+        # Progress box caps at a comfortable height rather than stretching
+        # to fill whatever's left, but naturally shrinks below that cap
+        # once the text block above needs more room (e.g. date/venue split
+        # onto their own lines, Matt 2026-09-13) — the top block is where
+        # extra space actually earns its keep, not this box.
+        box_top = divider_y + 8
+        box_h = min(58, (232 - BORDER_INSET) - box_top)
+
+        # Progress box — the box itself is the time progress bar, grey
+        # wiping in over a black base as the track plays (Matt's steer
+        # 2026-09-13), "N of M" layered on top.
+        draw.rounded_rectangle(
+            [(PAD, box_top), (SCREEN_W - PAD, box_top + box_h)],
+            radius=8, outline=WIDGET_BORDER_COLOR, width=1,
+        )
+        inset = 3
+        bar_left, bar_right = PAD + inset, SCREEN_W - PAD - inset
+        bar_top, bar_bottom = box_top + inset, box_top + box_h - inset
+        draw.rectangle([(bar_left, bar_top), (bar_right, bar_bottom)], fill=(0, 0, 0))
+        duration = current_tracks[idx].get("duration")
+        if duration and track_start_time is not None:
+            frac = max(0.0, min(1.0, (time.time() - track_start_time) / duration))
+            if frac > 0:
+                fill_right = bar_left + frac * (bar_right - bar_left)
+                draw.rectangle([(bar_left, bar_top), (fill_right, bar_bottom)], fill=NOW_PLAYING_BAND)
+
         label = f"{idx + 1} of {len(current_tracks)}"
-        label_font = get_font(20, weight=700)
+        label_font = get_font(18, weight=700)
         label_w = draw.textlength(label, font=label_font)
         label_h = line_height(label_font)
         draw.text(
-            ((280 - label_w) / 2, band_top + (band_bottom - band_top - label_h) / 2),
-            label, font=label_font, fill=WHITE,
+            (PAD + (inner_w - label_w) / 2, box_top + (box_h - label_h) / 2),
+            label, font=label_font, fill=ORANGE,
         )
 
         disp.ShowImage(canvas.rotate(90, expand=True))
@@ -607,7 +1047,15 @@ def stop_playback():
     global current_proc
     if current_proc is not None:
         current_proc.terminate()
-        current_proc.wait()
+        try:
+            current_proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            # A stuck/misbehaving mpg123 not responding to terminate() — force it,
+            # rather than leaving a real runaway process behind (confirmed live
+            # 2026-09-13: this is exactly the failure mode that left one playing
+            # after the app had already exited).
+            current_proc.kill()
+            current_proc.wait()
         current_proc = None
 
 
@@ -624,11 +1072,12 @@ def cancel_idle_revert():
 
 
 def revert_to_now_playing():
-    global level, selected_artist, idle_revert_timer
+    global level, selected_artist, selected_year, idle_revert_timer
     idle_revert_timer = None
     if current_proc is not None and selected_show is not None:
         level = LEVEL_TRACKS
         selected_artist = playing_artist  # restore, in case backing out cleared it
+        selected_year = playing_year
         browse_enc.steps = current_track_index
         draw_tracks_view()
 
@@ -642,34 +1091,78 @@ def arm_idle_revert():
         idle_revert_timer.start()
 
 
-def watch_track_end(proc, idx):
-    """When mpg123 exits on its own (track finished, not superseded by a
-    manual skip or a new show), advance to the next track — this is what
-    was missing: nothing previously watched for a track actually ending,
-    so playback just stopped after whichever track was current."""
+def watch_track(proc, idx):
+    """Waits for the process to exit and — if it's still the current one
+    and wasn't superseded by a manual skip — advances to the next track.
+    This is what was missing before: nothing watched for a track actually
+    ending, so playback just stopped after whichever track was current.
+    (This used to also watch stdout for mpg123's format-lock line to
+    drive a Loading…/Playing Now status — removed 2026-09-13 along with
+    that status line, since the progress box staying at zero fill already
+    implies "not playing yet" without needing its own indicator.)
+
+    The current_proc check below has to happen under playback_lock, not
+    just read bare — a real bug, confirmed live 2026-09-13: pressing skip
+    while a track's own watcher was independently waking up on that same
+    track's natural end raced this check against play_track()'s own
+    reassignment of current_proc, and lost — the watcher would still see
+    itself as "current" and advance too, on top of the manual skip's own
+    advance. That's exactly what cascaded through an entire setlist in
+    Matt's report: each track played twice before moving on, all the way
+    to the end. play_track() already serializes its own critical section
+    under this same lock; this check needed to join that serialization,
+    not just race alongside it."""
     proc.wait()
-    if current_proc is proc and idx + 1 < len(current_tracks):
+    if shutting_down:
+        return  # app is on its way out — don't spawn a new process behind its back
+    with playback_lock:
+        if current_proc is not proc:
+            return  # superseded by a manual skip or a new show — not this watcher's call anymore
+        should_advance = idx + 1 < len(current_tracks)
+    if should_advance and not shutting_down:
         play_track(idx + 1)
 
 
 def play_track(idx):
-    global current_proc, current_track_index, track_title_scroll_x
+    global current_proc, current_track_index, track_start_time
+    if shutting_down:
+        return  # defense-in-depth alongside watch_track()'s own check — see shutting_down above
     with playback_lock:
         cancel_idle_revert()
         stop_playback()
         current_track_index = idx
-        track_title_scroll_x = 0  # start each new track's marquee from the beginning
+        browse_enc.steps = idx  # keep dial position in sync — watch_track()'s auto-advance only updated
+                                 # current_track_index before, leaving browse_enc.steps stale, so
+                                 # draw_tracks_view()'s current_index()-derived idx (title, N of M,
+                                 # progress-bar duration) kept showing the *previous* track after any
+                                 # natural track-end advance. Confirmed live by Matt 2026-09-13.
+        # (the title's marquee resets itself automatically — draw_marquee_line's
+        # per-key state machine notices the text changed and starts a fresh hold)
+        track_start_time = time.time()  # wall-clock elapsed, not mpg123-reported — no pause feature to desync it
         print(f"Playing track {idx + 1} of {len(current_tracks)}: {current_tracks[idx]['title']}")
         current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
-        threading.Thread(target=watch_track_end, args=(current_proc, idx), daemon=True).start()
+        threading.Thread(target=watch_track, args=(current_proc, idx), daemon=True).start()
+    ensure_progress_timer_running()
     if not overlay_active:
         draw_tracks_view()
 
 
 def play_show(d):
-    global selected_show, playing_artist, current_tracks, current_venue, level
+    """Deliberately does NOT stop the currently-playing show up front —
+    a real bug, confirmed live 2026-09-13: that early stop_playback() call
+    wasn't protected by playback_lock, and could race the old show's own
+    watch_track() (naturally advancing while this function's network
+    fetch was still in flight) — the old show would keep playing its
+    *own* next track during the fetch, then get abruptly cut off once
+    this function reached play_track(0), producing exactly the "playing
+    both shows on top of each other" Matt reported. Letting the old show
+    keep playing normally during the fetch, then handing the whole stop-
+    old/start-new transition to play_track(0) at the end — which already
+    serializes correctly under playback_lock — closes the race by
+    construction instead of adding more locking here."""
+    global selected_show, playing_artist, playing_year, current_tracks, current_venue, level
+    global context_fragment_index, context_phase, context_phase_start
     print(f"Loading tracks for {d.get('title')}...")
-    stop_playback()
     try:
         meta = fetch_show_metadata(d["identifier"])
         tracks = extract_tracks(d["identifier"], meta)
@@ -682,9 +1175,17 @@ def play_show(d):
         return
     selected_show = d
     playing_artist = selected_artist
+    playing_year = selected_year
     current_tracks = tracks
     current_venue = venue
     level = LEVEL_TRACKS
+
+    date_key = (d.get("date") or "")[:10]
+    context_fragment_index = 0
+    context_phase = "hold"
+    context_phase_start = time.time()
+    ensure_day_weather_fresh(date_key)
+
     browse_enc.steps = 0
     play_track(0)
 
@@ -698,27 +1199,41 @@ def on_rotate():
 
 
 def on_browse_pressed():
-    global level, selected_artist
+    global level, selected_artist, selected_year
     if level == LEVEL_ARTISTS:
         selected_artist = ARTIST_NAMES[current_index()]
+        level = LEVEL_YEARS
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_YEARS:
+        selected_year = artist_years(selected_artist)[current_index()]
         level = LEVEL_SHOWS
         browse_enc.steps = 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
-        play_show(artists[selected_artist][current_index()])
+        play_show(shows_for_year(selected_artist, selected_year)[current_index()])
     # LEVEL_TRACKS: press does nothing for now — rotation alone drives tracks
 
 
 def on_back_pressed():
-    global level, selected_artist
+    global level, selected_artist, selected_year
     if level == LEVEL_TRACKS:
         level = LEVEL_SHOWS
-        shows = artists.get(selected_artist, [])
+        shows = shows_for_year(selected_artist, selected_year)
         browse_enc.steps = shows.index(selected_show) if selected_show in shows else 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
+        prev_year = selected_year
+        level = LEVEL_YEARS
+        selected_year = None
+        years = artist_years(selected_artist)
+        browse_enc.steps = years.index(prev_year) if prev_year in years else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_YEARS:
         prev_artist = selected_artist
         level = LEVEL_ARTISTS
         selected_artist = None
@@ -735,10 +1250,12 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     used by the volume panel below without duplicating the revert-timer
     plumbing every overlay needs."""
     global overlay_timer, overlay_active
+    if shutting_down:
+        return  # don't touch the display once module_exit() may already be tearing it down
     overlay_active = True
 
     with display_lock:
-        canvas = Image.new("RGB", (280, 240), BG)
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
         if draw_fn is not None:
@@ -771,9 +1288,11 @@ VOLUME_BAR_TRACK = (90, 90, 90)
 VOLUME_BAR_FILL = GOLD
 
 
-def draw_speaker_icon(draw, cx, cy, color, size=15):
+def draw_speaker_icon(draw, cx, cy, color, size=15, muted=False):
     """Speaker body + cone + two sound-wave arcs, built from primitives —
-    no icon font/asset needed for one glyph."""
+    no icon font/asset needed for one glyph. Muted just omits the sound-
+    wave arcs (silence), same body/cone otherwise — no separate mute
+    glyph (an X, a slash) needed."""
     body_w, body_h = size * 0.55, size * 0.9
     left = cx - size * 1.3
     draw.rectangle(
@@ -786,6 +1305,8 @@ def draw_speaker_icon(draw, cx, cy, color, size=15):
         (left + body_w + size * 0.7, cy + size),
         (left + body_w, cy + body_h / 2),
     ], fill=color)
+    if muted:
+        return
     tip_x = left + body_w + size * 0.7
     for r in (size * 0.55, size * 0.95):
         draw.arc(
@@ -794,16 +1315,21 @@ def draw_speaker_icon(draw, cx, cy, color, size=15):
         )
 
 
-def draw_volume_panel(draw, vol):
+def draw_volume_panel(draw, vol, muted=False):
+    """Muted reuses this exact panel — same speaker icon (minus the sound
+    waves) and same bar shape, just empty (0% fill, track only) — the
+    same visual language as a real 0% volume, not separate text or a new
+    glyph (Matt 2026-09-13: "no more text... use the visual language
+    we've created for the vol level")."""
     panel_w, panel_h = 148, 116
-    px0 = (280 - panel_w) // 2
+    px0 = (SCREEN_W - panel_w) // 2
     py0 = (240 - panel_h) // 2 - 6
     draw.rounded_rectangle(
         [(px0, py0), (px0 + panel_w, py0 + panel_h)],
         radius=16, fill=VOLUME_PANEL_GREY,
     )
 
-    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE)
+    draw_speaker_icon(draw, px0 + panel_w // 2, py0 + 42, WHITE, muted=muted)
 
     bar_w = panel_w - 36
     bar_x0 = px0 + 18
@@ -813,11 +1339,12 @@ def draw_volume_panel(draw, vol):
         [(bar_x0, bar_y0), (bar_x0 + bar_w, bar_y0 + bar_h)],
         radius=bar_h // 2, fill=VOLUME_BAR_TRACK,
     )
-    fill_w = max(bar_h, round(bar_w * (vol / 100)))
-    draw.rounded_rectangle(
-        [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
-        radius=bar_h // 2, fill=VOLUME_BAR_FILL,
-    )
+    if not muted:
+        fill_w = max(bar_h, round(bar_w * (vol / 100)))
+        draw.rounded_rectangle(
+            [(bar_x0, bar_y0), (bar_x0 + fill_w, bar_y0 + bar_h)],
+            radius=bar_h // 2, fill=VOLUME_BAR_FILL,
+        )
 
 
 def set_volume(new_volume):
@@ -837,24 +1364,28 @@ def volume_down():
 
 
 def toggle_mute():
-    """Real implementation, but only reachable via the remote control API
-    below — the physical Volume encoder's click still isn't wired to this
-    (see on_vol_button_pressed): that encoder has no VCC connected, which
-    makes its click too noisy/unreliable to trust for something this
-    disruptive. Remote HTTP calls don't go through that noisy button at all,
-    so muting from the mirror page is safe even though the physical button
-    isn't re-wired yet."""
+    """Only reachable via the remote control API — the physical Volume
+    encoder's click still isn't wired to this (see on_vol_button_pressed):
+    that encoder has no VCC connected, which makes its click too noisy/
+    unreliable to trust for something this disruptive. Remote HTTP calls
+    don't go through that noisy button at all, so muting from the mirror
+    page is safe even though the physical button isn't re-wired yet.
+
+    Muted shows the volume panel with an empty bar (see
+    draw_volume_panel); unmuted just calls set_volume() and shows the
+    exact same restored-volume panel a normal knob turn would — no
+    separate "Unmuted" screen, per Matt 2026-09-13."""
     global muted, pre_mute_volume, volume
     muted = not muted
     if muted:
         pre_mute_volume = volume
         volume = 0
+        subprocess.run(["amixer", "sset", "Speaker", "0%"], capture_output=True)
+        print("Muted")
+        show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, 0, muted=True))
     else:
-        volume = pre_mute_volume
-    subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
-    label = "Muted" if muted else "Unmuted"
-    print(label)
-    show_overlay(label, "")
+        print("Unmuted")
+        set_volume(pre_mute_volume)
 
 
 def on_vol_button_pressed():
@@ -885,18 +1416,35 @@ def remote_select():
 
 def remote_back():
     """Equivalent of pressing the dedicated Back button — backs out a
-    level (Tracks -> Shows -> Artists)."""
+    level (Tracks -> Shows -> Years -> Artists)."""
     on_back_pressed()
+
+
+def remote_kill():
+    """Same self-signal pattern already used for launcher.py's exit-to-
+    launcher gesture (hold-5s Back) — a background HTTP-handler thread
+    can't just exit the process (SystemExit there only kills that one
+    thread, not the app), so send the process a real SIGINT instead. That
+    runs through the exact same clean shutdown path as pressing Ctrl+C at
+    the console (stop_playback/module_exit in the try/finally below).
+    Sets shutting_down immediately, right here, rather than waiting for
+    the main thread to notice the signal — closes the race window as
+    early as possible (see shutting_down's own comment above)."""
+    global shutting_down
+    shutting_down = True
+    os.kill(os.getpid(), signal.SIGINT)
 
 
 def current_label():
     """What's currently highlighted, for levels remote_select would act on
-    — Tracks already has its own now_playing/track fields below."""
+    — Tracks already has its own now_playing/track fields below. Artists
+    and Years are both plain strings already; Shows are docs needing a
+    field pulled out of them."""
     items = current_list()
     if not items or level == LEVEL_TRACKS:
         return None
     item = items[current_index()]
-    if level == LEVEL_ARTISTS:
+    if level in (LEVEL_ARTISTS, LEVEL_YEARS):
         return item
     return item.get("date", "") or item.get("title", "")
 
@@ -908,8 +1456,9 @@ def control_state():
         if isinstance(artist, list):
             artist = artist[0]
         now_playing = artist
+    level_names = {LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}
     return {
-        "level": {LEVEL_ARTISTS: "artists", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}[level],
+        "level": level_names[level],
         "highlighted": current_label(),
         "now_playing": now_playing,
         "track": f"{current_track_index + 1} of {len(current_tracks)}" if current_tracks else None,
@@ -927,6 +1476,7 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/volume_up": volume_up,
         "/volume_down": volume_down,
         "/mute": toggle_mute,
+        "/kill": remote_kill,
     }
 
     def _send_json(self, code, payload):
@@ -977,6 +1527,8 @@ vol_btn.when_pressed = on_vol_button_pressed
 
 start_control_server()
 set_volume(volume)
+# No explicit start for the context row's ticker — it lazily arms itself
+# the first time draw_context_row() actually runs (ensure_context_ticker_running).
 
 draw_list()
 print("Turn to browse, press to select/play. Back button (GPIO17) backs out a level. "
@@ -987,5 +1539,6 @@ try:
 except KeyboardInterrupt:
     pass
 finally:
+    shutting_down = True  # defense-in-depth for a direct Ctrl+C, not just remote_kill()
     stop_playback()
     disp.module_exit()

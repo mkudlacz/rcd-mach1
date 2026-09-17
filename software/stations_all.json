@@ -1,0 +1,1794 @@
+[
+  {
+    "call": "KALX",
+    "freq": "90.7 FM",
+    "org": "UC Berkeley",
+    "city_state": "Berkeley, CA",
+    "url": "https://stream.kalx.berkeley.edu:8443/kalx-128.mp3",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "bay area"
+    ],
+    "site": "kalx.berkeley.edu",
+    "donate": "https://kalx.berkeley.edu/donate",
+    "rss": null
+  },
+  {
+    "call": "KAOS",
+    "freq": "89.3 FM",
+    "org": "Evergreen State College",
+    "city_state": "Olympia, WA",
+    "url": "http://205.134.192.90:8930/;.mp3",
+    "genre": "Community \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "community",
+      "eclectic",
+      "pacific northwest"
+    ],
+    "site": "kaosradio.org",
+    "donate": "https://www.kaosradio.org/give",
+    "rss": null
+  },
+  {
+    "call": "KAWC",
+    "freq": "88.9 FM",
+    "org": "Arizona Western College",
+    "city_state": "Yuma, AZ",
+    "url": "http://18443.live.streamtheworld.com/KAWCAM_SC",
+    "genre": "Public Radio",
+    "tags": [
+      "college",
+      "public",
+      "southwest"
+    ],
+    "site": "kawc.org",
+    "donate": "https://www.kawc.org/support-kawc",
+    "rss": null
+  },
+  {
+    "call": "KCFR",
+    "freq": "90.1 FM",
+    "org": "Colorado Public Radio",
+    "city_state": "Denver, CO",
+    "url": "http://stream1.cprnetwork.org/cpr1_aac",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News \u00b7 Classical",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "classical",
+      "mountain west"
+    ],
+    "site": "cpr.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KCOU",
+    "freq": "88.1 FM",
+    "org": "University of Missouri",
+    "city_state": "Columbia, MO",
+    "url": "https://audio-edge-es6pf.mia.g.radiomast.io/3237c6cc-e87d-480d-a261-33a35f2c44c0",
+    "genre": "Alternative \u00b7 Rock",
+    "tags": [
+      "college",
+      "rock",
+      "midwest"
+    ],
+    "site": "kcou.fm",
+    "donate": "https://kcou.fm/donate/",
+    "rss": null
+  },
+  {
+    "call": "KCPR",
+    "freq": "91.3 FM",
+    "org": "Cal Poly SLO",
+    "city_state": "San Luis Obispo, CA",
+    "url": "https://ice9.securenetsystems.net/KCPR1",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "california"
+    ],
+    "site": "kcpr.org",
+    "donate": "https://crowdfund.calpoly.edu/project/49600",
+    "rss": null
+  },
+  {
+    "call": "KCRW",
+    "freq": "89.9 FM",
+    "org": "Santa Monica College",
+    "city_state": "Santa Monica, CA",
+    "url": "http://streams.kcrw.com/kcrw_mp3",
+    "genre": "Music \u00b7 News \u00b7 Public",
+    "tags": [
+      "public",
+      "indie",
+      "news",
+      "california",
+      "los angeles"
+    ],
+    "site": "kcrw.com",
+    "donate": "https://join.kcrw.com/",
+    "rss": null
+  },
+  {
+    "call": "KCSB",
+    "freq": "91.9 FM",
+    "org": "UC Santa Barbara",
+    "city_state": "Santa Barbara, CA",
+    "url": "https://kcsb.streamguys1.com/live",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "california"
+    ],
+    "site": "kcsb.org",
+    "donate": "https://www.kcsb.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KCSU",
+    "freq": "90.5 FM",
+    "org": "Colorado State University",
+    "city_state": "Fort Collins, CO",
+    "url": "https://listen.kcsufm.com/stream",
+    "genre": "Alternative \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "indie",
+      "mountain west"
+    ],
+    "site": "kcsufm.com",
+    "donate": "https://kcsufm.com/donate/",
+    "rss": null
+  },
+  {
+    "call": "KDUR",
+    "freq": "91.9 FM",
+    "org": "Fort Lewis College",
+    "city_state": "Durango, CO",
+    "url": "http://kdurradio.fortlewis.edu/stream",
+    "genre": "Eclectic \u00b7 Community",
+    "tags": [
+      "college",
+      "community",
+      "mountain west"
+    ],
+    "site": "kdur.org",
+    "donate": "https://www.kdur.org/support-kdur/become-a-member",
+    "rss": null
+  },
+  {
+    "call": "KDVS",
+    "freq": "90.3 FM",
+    "org": "UC Davis",
+    "city_state": "Davis, CA",
+    "url": "https://listen.kdvs.org/stream",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "bay area"
+    ],
+    "site": "kdvs.org",
+    "donate": "https://giving.ucdavis.edu/Area/KDVS-Radio-Station",
+    "rss": null
+  },
+  {
+    "call": "KEXP",
+    "freq": "90.3 FM",
+    "org": "University of Washington",
+    "city_state": "Seattle, WA",
+    "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3",
+    "genre": "Indie \u00b7 Alternative \u00b7 Public",
+    "tags": [
+      "college",
+      "public",
+      "indie",
+      "pacific northwest",
+      "seattle"
+    ],
+    "site": "kexp.org",
+    "donate": "https://kexp.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KFJC",
+    "freq": "89.7 FM",
+    "org": "Foothill-De Anza CC",
+    "city_state": "Los Altos Hills, CA",
+    "url": "http://netcast.kfjc.org/kfjc-320k-aac",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "bay area"
+    ],
+    "site": "kfjc.org",
+    "donate": "https://donate.kfjc.org/",
+    "rss": null
+  },
+  {
+    "call": "KGLT",
+    "freq": "91.9 FM",
+    "org": "Montana State University",
+    "city_state": "Bozeman, MT",
+    "url": "http://shoutcast.kglt.net:8000/;",
+    "genre": "Eclectic \u00b7 Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "west"
+    ],
+    "site": "kglt.net",
+    "donate": "https://donate.kglt.net/",
+    "rss": null
+  },
+  {
+    "call": "KJHK",
+    "freq": "90.7 FM",
+    "org": "University of Kansas",
+    "city_state": "Lawrence, KS",
+    "url": "https://streamingv2.shoutcast.com/kjhk",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "kjhk.org",
+    "donate": "https://onedayoneku.org/pages/odoku-student-orgs",
+    "rss": null
+  },
+  {
+    "call": "KJZZ",
+    "freq": "91.5 FM",
+    "org": "Rio Salado College",
+    "city_state": "Phoenix, AZ",
+    "url": "http://stream.kjzz.org/kjzz_mp3_128",
+    "genre": "Jazz \u00b7 Public Radio",
+    "tags": [
+      "public",
+      "jazz",
+      "southwest"
+    ],
+    "site": "kjzz.org",
+    "donate": "https://www.kjzz.org/support",
+    "rss": null
+  },
+  {
+    "call": "KLSU",
+    "freq": "91.1 FM",
+    "org": "LSU",
+    "city_state": "Baton Rouge, LA",
+    "url": "https://listen.lsureveille.com/stream",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "southeast"
+    ],
+    "site": "klsu.fm",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KNKX",
+    "freq": "88.5 FM",
+    "org": "Pacific Lutheran University",
+    "city_state": "Tacoma, WA",
+    "url": "https://knkx-live-a.edge.audiocdn.com/6284_128k",
+    "genre": "Jazz \u00b7 Public Radio",
+    "tags": [
+      "public",
+      "jazz",
+      "pacific northwest"
+    ],
+    "site": "knkx.org",
+    "donate": "https://www.knkx.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KOPB",
+    "freq": "91.5 FM",
+    "org": "Oregon Public Broadcasting",
+    "city_state": "Portland, OR",
+    "url": "http://stream1.opb.org/radio.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "pacific northwest"
+    ],
+    "site": "opb.org",
+    "donate": "https://www.opb.org/support/",
+    "rss": null
+  },
+  {
+    "call": "KPBS",
+    "freq": "89.5 FM",
+    "org": "SDSU",
+    "city_state": "San Diego, CA",
+    "url": "https://kpbs.streamguys1.com/kpbs-mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "california"
+    ],
+    "site": "kpbs.org",
+    "donate": "https://kpbs.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KQED",
+    "freq": "88.5 FM",
+    "org": "KQED",
+    "city_state": "San Francisco, CA",
+    "url": "https://streams.kqed.org/kqedradio",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "california",
+      "bay area"
+    ],
+    "site": "kqed.org",
+    "donate": "https://kqed.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KRCL",
+    "freq": "90.9 FM",
+    "org": "KRCL",
+    "city_state": "Salt Lake City, UT",
+    "url": "http://stream.xmission.com/krcl-high",
+    "genre": "Community \u00b7 Eclectic",
+    "tags": [
+      "community",
+      "eclectic",
+      "mountain west"
+    ],
+    "site": "krcl.org",
+    "donate": "https://krcl.org/support-1/",
+    "rss": null
+  },
+  {
+    "call": "KRNU",
+    "freq": "90.3 FM",
+    "org": "University of Nebraska",
+    "city_state": "Lincoln, NE",
+    "url": "https://s8.yesstreaming.net:17004/krnu",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "krnu.unl.edu",
+    "donate": "https://www.nebraskanewsservice.net/90_3_krnu/donate/",
+    "rss": null
+  },
+  {
+    "call": "KRUA",
+    "freq": "88.1 FM",
+    "org": "UAA",
+    "city_state": "Anchorage, AK",
+    "url": "https://krua.uaa.alaska.edu:8000/krua.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform"
+    ],
+    "site": "krua.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KRUI",
+    "freq": "89.7 FM",
+    "org": "University of Iowa",
+    "city_state": "Iowa City, IA",
+    "url": "http://krui.student-services.uiowa.edu:8000/listen",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "krui.iowa.edu",
+    "donate": "https://krui.fm/donate/",
+    "rss": null
+  },
+  {
+    "call": "KSJS",
+    "freq": "90.5 FM",
+    "org": "San Jose State University",
+    "city_state": "San Jose, CA",
+    "url": "http://streaming.ksjs.sjsu.edu:8000/live",
+    "genre": "Freeform \u00b7 Jazz",
+    "tags": [
+      "college",
+      "jazz",
+      "california",
+      "bay area"
+    ],
+    "site": "ksjs.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KSPC",
+    "freq": "88.7 FM",
+    "org": "Claremont Colleges",
+    "city_state": "Claremont, CA",
+    "url": "https://kspc.radioca.st/stream",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "los angeles"
+    ],
+    "site": "kspc.org",
+    "donate": "https://kspc.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KTUH",
+    "freq": "90.1 FM",
+    "org": "UH Manoa",
+    "city_state": "Honolulu, HI",
+    "url": "https://stream.ktuh.org:8001/stream",
+    "genre": "Eclectic \u00b7 World",
+    "tags": [
+      "college",
+      "eclectic",
+      "world"
+    ],
+    "site": "ktuh.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KUCI",
+    "freq": "88.9 FM",
+    "org": "UC Irvine",
+    "city_state": "Irvine, CA",
+    "url": "http://streamer.kuci.org:8000/high",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "los angeles"
+    ],
+    "site": "kuci.org",
+    "donate": "https://kuci.org/donate/",
+    "rss": null
+  },
+  {
+    "call": "KUER",
+    "freq": "90.1 FM",
+    "org": "University of Utah",
+    "city_state": "Salt Lake City, UT",
+    "url": "https://kuer.streamguys1.com/high_icy",
+    "genre": "Public Radio \u00b7 NPR",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "mountain west"
+    ],
+    "site": "kuer.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "KUNM",
+    "freq": "89.9 FM",
+    "org": "UNM",
+    "city_state": "Albuquerque, NM",
+    "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KUNMFM_128.mp3",
+    "genre": "Public Radio \u00b7 World",
+    "tags": [
+      "public",
+      "community",
+      "southwest"
+    ],
+    "site": "kunm.org",
+    "donate": "https://www.kunm.org/membership",
+    "rss": null
+  },
+  {
+    "call": "KUOM",
+    "freq": "100.7 FM",
+    "org": "University of Minnesota",
+    "city_state": "Minneapolis, MN",
+    "url": "https://radiok.broadcasttool.stream/play_256",
+    "genre": "Eclectic \u00b7 Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "radiok.org",
+    "donate": "https://radiok.org/donate",
+    "rss": null
+  },
+  {
+    "call": "KUOW",
+    "freq": "94.9 FM",
+    "org": "University of Washington",
+    "city_state": "Seattle, WA",
+    "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KUOWFM_HIGH_MP3.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "pacific northwest",
+      "seattle"
+    ],
+    "site": "kuow.org",
+    "donate": "https://www.kuow.org/donate/web",
+    "rss": null
+  },
+  {
+    "call": "KUT",
+    "freq": "90.5 FM",
+    "org": "UT Austin",
+    "city_state": "Austin, TX",
+    "url": "https://streams.kut.org/4426_56",
+    "genre": "Public Radio \u00b7 NPR \u00b7 Music",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "texas"
+    ],
+    "site": "kut.org",
+    "donate": "https://www.kut.org/support-kut",
+    "rss": null
+  },
+  {
+    "call": "KUTX",
+    "freq": "98.9 FM",
+    "org": "UT Austin",
+    "city_state": "Austin, TX",
+    "url": "https://streams.kut.org/4428_192.mp3",
+    "genre": "Music \u00b7 AAA \u00b7 Public",
+    "tags": [
+      "public",
+      "indie",
+      "texas"
+    ],
+    "site": "kutx.org",
+    "donate": "https://kutx.org/great-ways-to-support-kutx/ways-to-give/",
+    "rss": null
+  },
+  {
+    "call": "KWVA",
+    "freq": "88.1 FM",
+    "org": "University of Oregon",
+    "city_state": "Eugene, OR",
+    "url": "http://kwvaradio.uoregon.edu:8000/;",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "pacific northwest"
+    ],
+    "site": "kwva.uoregon.edu",
+    "donate": "https://kwva.uoregon.edu/funding-and-donations",
+    "rss": null
+  },
+  {
+    "call": "KXLU",
+    "freq": "88.9 FM",
+    "org": "Loyola Marymount University",
+    "city_state": "Los Angeles, CA",
+    "url": "http://kxlu.streamguys1.com/kxlu-hi",
+    "genre": "Freeform \u00b7 Punk",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "los angeles"
+    ],
+    "site": "kxlu.com",
+    "donate": "https://kxlu.com/donate/",
+    "rss": null
+  },
+  {
+    "call": "KXUA",
+    "freq": "88.3 FM",
+    "org": "University of Arkansas",
+    "city_state": "Fayetteville, AR",
+    "url": "https://listen.kxua.com/stream",
+    "genre": "Alternative \u00b7 Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "south"
+    ],
+    "site": "kxua.uark.edu",
+    "donate": "https://onlinegiving.uark.edu/?designation=Other+Department+or+Program",
+    "rss": null
+  },
+  {
+    "call": "KZSC",
+    "freq": "88.1 FM",
+    "org": "UC Santa Cruz",
+    "city_state": "Santa Cruz, CA",
+    "url": "https://kzscfms1-geckohost.radioca.st/kzschigh",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "bay area"
+    ],
+    "site": "kzsc.org",
+    "donate": "https://give.ucsc.edu/kzsc-year-round-fundraiser",
+    "rss": null
+  },
+  {
+    "call": "KZSU",
+    "freq": "90.1 FM",
+    "org": "Stanford University",
+    "city_state": "Stanford, CA",
+    "url": "http://kzsu-streams.stanford.edu/kzsu-1-256.mp3",
+    "genre": "Freeform \u00b7 Experimental",
+    "tags": [
+      "college",
+      "freeform",
+      "california",
+      "bay area"
+    ],
+    "site": "kzsu.stanford.edu",
+    "donate": "https://kzsu.stanford.edu/donate",
+    "rss": null
+  },
+  {
+    "call": "KZUM",
+    "freq": "89.3 FM",
+    "org": "Community Radio",
+    "city_state": "Lincoln, NE",
+    "url": "http://us4.internet-radio.com:8030/stream",
+    "genre": "Community \u00b7 Eclectic",
+    "tags": [
+      "community",
+      "eclectic",
+      "midwest"
+    ],
+    "site": "kzum.org",
+    "donate": "https://kzum.org/donate/",
+    "rss": null
+  },
+  {
+    "call": "MPR",
+    "freq": "91.1 FM",
+    "org": "Minnesota Public Radio",
+    "city_state": "Minneapolis, MN",
+    "url": "https://nis.stream.publicradio.org/nis.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "midwest"
+    ],
+    "site": "mprnews.org",
+    "donate": "https://support.mpr.org/mpr-web",
+    "rss": null
+  },
+  {
+    "call": "WAMU",
+    "freq": "88.5 FM",
+    "org": "American University",
+    "city_state": "Washington, DC",
+    "url": "http://wamu.cdnstream1.com/wamu.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 Bluegrass",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "mid-atlantic"
+    ],
+    "site": "wamu.org",
+    "donate": "https://wamu.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WBEZ",
+    "freq": "91.5 FM",
+    "org": "Chicago Public Media",
+    "city_state": "Chicago, IL",
+    "url": "https://stream.wbez.org/wbez128.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "midwest",
+      "chicago"
+    ],
+    "site": "wbez.org",
+    "donate": "https://donate.wbez.org/",
+    "rss": null
+  },
+  {
+    "call": "WBOR",
+    "freq": "91.1 FM",
+    "org": "Bowdoin College",
+    "city_state": "Brunswick, ME",
+    "url": "https://listen.wbor.org/",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new england"
+    ],
+    "site": "wbor.org",
+    "donate": "https://www.givecampus.com/lgl4we",
+    "rss": null
+  },
+  {
+    "call": "WBUR",
+    "freq": "90.9 FM",
+    "org": "Boston University",
+    "city_state": "Boston, MA",
+    "url": "https://fm909.wbur.org/wbur_www",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "boston",
+      "new england"
+    ],
+    "site": "wbur.org",
+    "donate": "https://www.wbur.org/membership",
+    "rss": null
+  },
+  {
+    "call": "WCBN",
+    "freq": "88.3 FM",
+    "org": "University of Michigan",
+    "city_state": "Ann Arbor, MI",
+    "url": "http://floyd.wcbn.org:8000/wcbn-hi.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "wcbn.org",
+    "donate": "https://friends.umich.edu/site/Ecommerce?store_id=2241",
+    "rss": null
+  },
+  {
+    "call": "WCDB",
+    "freq": "90.9 FM",
+    "org": "SUNY Albany",
+    "city_state": "Albany, NY",
+    "url": "https://streams.wcdb.fm/stream",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new york"
+    ],
+    "site": "wcdb.fm",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WCFM",
+    "freq": "91.9 FM",
+    "org": "Williams College",
+    "city_state": "Williamstown, MA",
+    "url": "https://wcfm.williams.edu/stream.mp3",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "new england"
+    ],
+    "site": "wcfm.williams.edu",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WCLK",
+    "freq": "91.9 FM",
+    "org": "Clark Atlanta University",
+    "city_state": "Atlanta, GA",
+    "url": "http://17993.live.streamtheworld.com:3690/WCLKFM_SC",
+    "genre": "Jazz \u00b7 Blues",
+    "tags": [
+      "college",
+      "jazz",
+      "blues",
+      "southeast"
+    ],
+    "site": "wclk.com",
+    "donate": "https://secure.givelively.org/donate/clark-atlanta-university-inc/jazz-91-9-wclk-donation-page",
+    "rss": null
+  },
+  {
+    "call": "WDBM",
+    "freq": "88.9 FM",
+    "org": "Michigan State University",
+    "city_state": "East Lansing, MI",
+    "url": "https://play.impact89fm.org:8000/impact89fm",
+    "genre": "Alternative \u00b7 Freeform",
+    "tags": [
+      "college",
+      "indie",
+      "midwest"
+    ],
+    "site": "impactradio.fm",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WDCE",
+    "freq": "90.1 FM",
+    "org": "University of Richmond",
+    "city_state": "Richmond, VA",
+    "url": "https://streaming.live365.com/a39711",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "mid-atlantic"
+    ],
+    "site": "wdce.richmond.edu",
+    "donate": "https://www.wmot.org/wmot-membership-home",
+    "rss": null
+  },
+  {
+    "call": "WDET",
+    "freq": "101.9 FM",
+    "org": "Wayne State University",
+    "city_state": "Detroit, MI",
+    "url": "https://ais-sa15.cdnstream1.com/4550_128.mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 Jazz",
+    "tags": [
+      "public",
+      "npr",
+      "jazz",
+      "midwest"
+    ],
+    "site": "wdet.org",
+    "donate": "https://wdet.org/support/",
+    "rss": null
+  },
+  {
+    "call": "WEMU",
+    "freq": "89.1 FM",
+    "org": "Eastern Michigan University",
+    "city_state": "Ypsilanti, MI",
+    "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/WEMUFM_SC",
+    "genre": "Jazz \u00b7 Blues \u00b7 Public",
+    "tags": [
+      "college",
+      "public",
+      "jazz",
+      "blues",
+      "midwest"
+    ],
+    "site": "wemu.org",
+    "donate": "https://www.wemu.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WERS",
+    "freq": "88.9 FM",
+    "org": "Emerson College",
+    "city_state": "Boston, MA",
+    "url": "http://marconi.emerson.edu:8000/wers",
+    "genre": "Indie \u00b7 Alternative",
+    "tags": [
+      "college",
+      "indie",
+      "boston",
+      "new england"
+    ],
+    "site": "wers.org",
+    "donate": "https://wers.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WESU",
+    "freq": "88.1 FM",
+    "org": "Wesleyan University",
+    "city_state": "Middletown, CT",
+    "url": "http://radio.wesleyan.edu:8000/stream",
+    "genre": "Freeform \u00b7 Community",
+    "tags": [
+      "college",
+      "freeform",
+      "new england"
+    ],
+    "site": "wesufm.org",
+    "donate": "https://www.wesufm.org/pledge/",
+    "rss": null
+  },
+  {
+    "call": "WETA",
+    "freq": "90.9 FM",
+    "org": "WETA",
+    "city_state": "Washington, DC",
+    "url": "https://weta.streamguys1.com/wetaclassical-icy",
+    "genre": "Classical \u00b7 Public",
+    "tags": [
+      "public",
+      "classical",
+      "mid-atlantic"
+    ],
+    "site": "weta.org",
+    "donate": "https://weta.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WEXT",
+    "freq": "97.7 FM",
+    "org": "WMHT Public Media",
+    "city_state": "Albany, NY",
+    "url": "https://wmht.streamguys1.com/wext1",
+    "genre": "Eclectic \u00b7 Indie \u00b7 Alternative",
+    "tags": [
+      "public",
+      "community",
+      "eclectic",
+      "indie",
+      "new york"
+    ],
+    "site": "wextradio.org",
+    "donate": "https://www.pledgecart.org/pledgeCart3/?campaign=FCC6658E-CDF0-46FB-9370-3F0CB3CA4F80",
+    "rss": null
+  },
+  {
+    "call": "WFIU",
+    "freq": "103.7 FM",
+    "org": "Indiana University",
+    "city_state": "Bloomington, IN",
+    "url": "https://ipm.streamguys1.com/wfiu1-mp3",
+    "genre": "Public Radio \u00b7 Classical \u00b7 Jazz",
+    "tags": [
+      "public",
+      "classical",
+      "jazz",
+      "midwest"
+    ],
+    "site": "indianapublicmedia.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WFMU",
+    "freq": "91.1 FM",
+    "org": "Auricle Communications",
+    "city_state": "Jersey City, NJ",
+    "url": "https://stream0.wfmu.org/freeform-128k",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "freeform",
+      "community",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wfmu.org",
+    "donate": null,
+    "rss": "https://www.wfmu.org/rss.xml"
+  },
+  {
+    "call": "WFUV",
+    "freq": "90.7 FM",
+    "org": "Fordham University",
+    "city_state": "New York, NY",
+    "url": "https://onair.wfuv.org/onair-hi",
+    "genre": "Adult Alternative \u00b7 Public",
+    "tags": [
+      "college",
+      "public",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wfuv.org",
+    "donate": "https://wfuv.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WGBH",
+    "freq": "89.7 FM",
+    "org": "GBH",
+    "city_state": "Boston, MA",
+    "url": "https://wgbh-live.streamguys1.com/wgbh.mp3",
+    "genre": "Classical \u00b7 Jazz \u00b7 Public",
+    "tags": [
+      "public",
+      "classical",
+      "boston",
+      "new england"
+    ],
+    "site": "wgbh.org",
+    "donate": "https://www.wgbh.org/support",
+    "rss": null
+  },
+  {
+    "call": "WGTE",
+    "freq": "91.3 FM",
+    "org": "WGTE Public Media",
+    "city_state": "Toledo, OH",
+    "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/WGTEFM.mp3",
+    "genre": "Public Radio \u00b7 Classical",
+    "tags": [
+      "public",
+      "classical",
+      "midwest"
+    ],
+    "site": "wgte.org",
+    "donate": "https://www.wgte.org/support",
+    "rss": null
+  },
+  {
+    "call": "WGVU",
+    "freq": "88.5 FM",
+    "org": "Grand Valley State University",
+    "city_state": "Grand Rapids, MI",
+    "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/WGVUFM.mp3",
+    "genre": "Public Radio \u00b7 Classical",
+    "tags": [
+      "public",
+      "classical",
+      "midwest"
+    ],
+    "site": "wgvu.org",
+    "donate": "https://www.wgvu.org/support/",
+    "rss": null
+  },
+  {
+    "call": "WHRB",
+    "freq": "95.3 FM",
+    "org": "Harvard University",
+    "city_state": "Cambridge, MA",
+    "url": "http://stream.whrb.org:8000/whrb-mp3",
+    "genre": "Classical \u00b7 Jazz \u00b7 Rock",
+    "tags": [
+      "college",
+      "classical",
+      "jazz",
+      "boston",
+      "new england"
+    ],
+    "site": "whrb.org",
+    "donate": "https://www.whrb.org/support",
+    "rss": null
+  },
+  {
+    "call": "WHRW",
+    "freq": "90.5 FM",
+    "org": "Binghamton University",
+    "city_state": "Binghamton, NY",
+    "url": "http://stream.whrwfm.org/new",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new york"
+    ],
+    "site": "whrw.fm",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WHYY",
+    "freq": "90.9 FM",
+    "org": "WHYY Inc.",
+    "city_state": "Philadelphia, PA",
+    "url": "https://whyy.streamguys1.com/whyy-mp3",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "mid-atlantic",
+      "philadelphia"
+    ],
+    "site": "whyy.org",
+    "donate": "https://whyy.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WICB",
+    "freq": "91.7 FM",
+    "org": "Ithaca College",
+    "city_state": "Ithaca, NY",
+    "url": "https://icecast.do.zufall.co/wicb_aac_high",
+    "genre": "Alternative",
+    "tags": [
+      "college",
+      "indie",
+      "new york"
+    ],
+    "site": "wicb.org",
+    "donate": "https://host.nxt.blackbaud.com/adaptive-donor-form/?formId=9ffbaaa3-44c2-4ecf-93db-bca32de084a3",
+    "rss": null
+  },
+  {
+    "call": "WIDR",
+    "freq": "89.1 FM",
+    "org": "Western Michigan University",
+    "city_state": "Kalamazoo, MI",
+    "url": "http://widrfm.net/stream",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "widr.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WKCR",
+    "freq": "89.9 FM",
+    "org": "Columbia University",
+    "city_state": "New York, NY",
+    "url": "http://wkcr.streamguys1.com/live",
+    "genre": "Jazz \u00b7 Classical \u00b7 Freeform",
+    "tags": [
+      "college",
+      "jazz",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wkcr.org",
+    "donate": "https://www.cc-seas.columbia.edu/wkcr/story/donate-wkcr",
+    "rss": null
+  },
+  {
+    "call": "WKDU",
+    "freq": "91.7 FM",
+    "org": "Drexel University",
+    "city_state": "Philadelphia, PA",
+    "url": "http://streams.wkdu.org/listen.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "mid-atlantic",
+      "philadelphia"
+    ],
+    "site": "wkdu.org",
+    "donate": "https://wkdu.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WKSU",
+    "freq": "89.7 FM",
+    "org": "Kent State University",
+    "city_state": "Kent, OH",
+    "url": "https://stream.wksu.org/wksu3.mp3.128",
+    "genre": "Public Radio \u00b7 NPR",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "midwest"
+    ],
+    "site": "wksu.org",
+    "donate": "https://www.ideastream.org/ways-to-donate",
+    "rss": null
+  },
+  {
+    "call": "WLUR",
+    "freq": "91.5 FM",
+    "org": "Washington & Lee University",
+    "city_state": "Lexington, VA",
+    "url": "http://perseus.shoutca.st:9045/stream",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "mid-atlantic"
+    ],
+    "site": "wlur.wlu.edu",
+    "donate": "https://wutkradio.com/support-wutk/",
+    "rss": null
+  },
+  {
+    "call": "WLUW",
+    "freq": "88.7 FM",
+    "org": "Loyola University Chicago",
+    "city_state": "Chicago, IL",
+    "url": "https://ice26.securenetsystems.net/WLUW",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "midwest",
+      "chicago"
+    ],
+    "site": "wluw.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WMBR",
+    "freq": "88.1 FM",
+    "org": "MIT",
+    "city_state": "Cambridge, MA",
+    "url": "https://wmbr.org:8002/hi",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "boston",
+      "new england"
+    ],
+    "site": "wmbr.org",
+    "donate": "https://wmbr.org/fr/fundraising.php",
+    "rss": null
+  },
+  {
+    "call": "WMCN",
+    "freq": "91.7 FM",
+    "org": "Macalester College",
+    "city_state": "Saint Paul, MN",
+    "url": "https://audio-edge-vqwx4.yyz.g.radiomast.io/0786c562-432d-4d2b-a4b6-fda1a2f60cf7",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "midwest"
+    ],
+    "site": "wmcn.macalester.edu",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WMFO",
+    "freq": "91.5 FM",
+    "org": "Tufts University",
+    "city_state": "Medford, MA",
+    "url": "http://new-webstream.wmfo.org/;",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "boston",
+      "new england"
+    ],
+    "site": "wmfo.org",
+    "donate": "https://www.wmfo.org/donations-drive/",
+    "rss": null
+  },
+  {
+    "call": "WMSC",
+    "freq": "90.3 FM",
+    "org": "Montclair State University",
+    "city_state": "Upper Montclair, NJ",
+    "url": "https://peridot.streamguys1.com:5485/live-mp3",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "tri-state"
+    ],
+    "site": "wmsc.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WNMU",
+    "freq": "90.1 FM",
+    "org": "Northern Michigan University",
+    "city_state": "Marquette, MI",
+    "url": "https://wnmu.streamguys1.com/wnmu-fm",
+    "genre": "Public Radio \u00b7 Classical \u00b7 Jazz",
+    "tags": [
+      "public",
+      "classical",
+      "jazz",
+      "midwest"
+    ],
+    "site": "wnmufm.org",
+    "donate": "https://telethon.wruw.org/",
+    "rss": null
+  },
+  {
+    "call": "WNPR",
+    "freq": "90.5 FM",
+    "org": "Connecticut Public",
+    "city_state": "Hartford, CT",
+    "url": "http://18503.live.streamtheworld.com/WNPRFM_SC",
+    "genre": "Public Radio \u00b7 NPR",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "new england"
+    ],
+    "site": "ctpublic.org",
+    "donate": "https://ctpublic.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WNYC",
+    "freq": "93.9 FM",
+    "org": "New York Public Radio",
+    "city_state": "New York, NY",
+    "url": "https://fm939.wnyc.org/wnycfm.aac",
+    "genre": "Public Radio \u00b7 NPR \u00b7 News",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wnyc.org",
+    "donate": null,
+    "rss": "https://feeds.wnyc.org/wnyc-news-headlines"
+  },
+  {
+    "call": "WNYU",
+    "freq": "89.1 FM",
+    "org": "NYU",
+    "city_state": "New York, NY",
+    "url": "http://cinema.acs.its.nyu.edu:8000/wnyu128.mp3",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wnyu.org",
+    "donate": "https://www.givecampus.com/schools/NewYorkUniversity/wnyu-89-1fm-fundraiser/",
+    "rss": null
+  },
+  {
+    "call": "WORT",
+    "freq": "89.9 FM",
+    "org": "WORT Community Radio",
+    "city_state": "Madison, WI",
+    "url": "https://wortcast01.wortfm.org:8443/high.mp3",
+    "genre": "Community \u00b7 Eclectic",
+    "tags": [
+      "community",
+      "eclectic",
+      "midwest"
+    ],
+    "site": "wort-fm.org",
+    "donate": "https://www.wortfm.org/donate/",
+    "rss": null
+  },
+  {
+    "call": "WOUB",
+    "freq": "91.3 FM",
+    "org": "Ohio University",
+    "city_state": "Athens, OH",
+    "url": "http://26423.live.streamtheworld.com/WOUBFM_SC",
+    "genre": "Public Radio \u00b7 Classical \u00b7 Jazz",
+    "tags": [
+      "public",
+      "classical",
+      "jazz",
+      "midwest"
+    ],
+    "site": "woub.org",
+    "donate": "https://woub.org/support-woub/",
+    "rss": null
+  },
+  {
+    "call": "WOZQ",
+    "freq": "91.9 FM",
+    "org": "Smith College",
+    "city_state": "Northampton, MA",
+    "url": "https://edge.mixlr.com/channel/ultyj",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "new england"
+    ],
+    "site": "wozq.smith.edu",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WPR",
+    "freq": "88.3 FM",
+    "org": "Wisconsin Public Radio",
+    "city_state": "Madison, WI",
+    "url": "https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64",
+    "genre": "Public Radio \u00b7 NPR",
+    "tags": [
+      "public",
+      "npr",
+      "news",
+      "midwest"
+    ],
+    "site": "wpr.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WPRB",
+    "freq": "103.3 FM",
+    "org": "Princeton University",
+    "city_state": "Princeton, NJ",
+    "url": "http://wprb.streamguys1.com/live",
+    "genre": "Freeform \u00b7 Classical",
+    "tags": [
+      "college",
+      "freeform",
+      "classical",
+      "tri-state"
+    ],
+    "site": "wprb.com",
+    "donate": "https://pledge.wqxr.org/support/wqxr",
+    "rss": null
+  },
+  {
+    "call": "WPRK",
+    "freq": "91.5 FM",
+    "org": "Rollins College",
+    "city_state": "Winter Park, FL",
+    "url": "http://wprk.broadcasttool.stream/stream",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "southeast"
+    ],
+    "site": "wprk.rollins.edu",
+    "donate": "https://www.givecampus.com/campaigns/28488/donations/new",
+    "rss": null
+  },
+  {
+    "call": "WPTS",
+    "freq": "92.1 FM",
+    "org": "University of Pittsburgh",
+    "city_state": "Pittsburgh, PA",
+    "url": "http://audio.wpts.pitt.edu:8000/wpts_live_128s.mp3",
+    "genre": "Alternative \u00b7 Rock",
+    "tags": [
+      "college",
+      "rock",
+      "mid-atlantic"
+    ],
+    "site": "wpts.pitt.edu",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WQXR",
+    "freq": "105.9 FM",
+    "org": "New York Public Radio",
+    "city_state": "New York, NY",
+    "url": "https://stream.wqxr.org/wqxr-web",
+    "genre": "Classical",
+    "tags": [
+      "public",
+      "classical",
+      "new york",
+      "tri-state"
+    ],
+    "site": "wqxr.org",
+    "donate": "https://pledge.wnyc.org/support/wnyc",
+    "rss": null
+  },
+  {
+    "call": "WRAS",
+    "freq": "88.5 FM",
+    "org": "Georgia State University",
+    "city_state": "Atlanta, GA",
+    "url": "https://gpb.streamguys1.com/gpb-atlanta-aac-website",
+    "genre": "Alternative",
+    "tags": [
+      "college",
+      "indie",
+      "southeast"
+    ],
+    "site": "wras.gsu.edu",
+    "donate": "https://gpb.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WRBB",
+    "freq": "104.9 FM",
+    "org": "Northeastern University",
+    "city_state": "Boston, MA",
+    "url": "https://audio-edge-qse4n.yyz.g.radiomast.io/dafd1179-5404-4939-9c1c-a014c6964254",
+    "genre": "Eclectic",
+    "tags": [
+      "college",
+      "eclectic",
+      "boston",
+      "new england"
+    ],
+    "site": "wrbb.neu.edu",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WRCT",
+    "freq": "88.3 FM",
+    "org": "Carnegie Mellon University",
+    "city_state": "Pittsburgh, PA",
+    "url": "http://stream.wrct.org/wrct-hi.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "mid-atlantic"
+    ],
+    "site": "wrct.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WREK",
+    "freq": "91.1 FM",
+    "org": "Georgia Tech",
+    "city_state": "Atlanta, GA",
+    "url": "http://streaming.wrek.org:8000/main/128kb.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "southeast"
+    ],
+    "site": "wrek.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WRSU",
+    "freq": "88.7 FM",
+    "org": "Rutgers University",
+    "city_state": "New Brunswick, NJ",
+    "url": "https://wrsu-libstrm.radioca.st/stream",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "tri-state"
+    ],
+    "site": "wrsu.rutgers.edu",
+    "donate": "https://pledge.wprb.com/",
+    "rss": null
+  },
+  {
+    "call": "WRTC",
+    "freq": "89.3 FM",
+    "org": "Trinity College",
+    "city_state": "Hartford, CT",
+    "url": "http://live.adsciconsolidated.com/wrtchigh.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new england"
+    ],
+    "site": "wrtcfm.com",
+    "donate": "https://wrtcfm.com/donate",
+    "rss": null
+  },
+  {
+    "call": "WSUM",
+    "freq": "91.7 FM",
+    "org": "UW-Madison",
+    "city_state": "Madison, WI",
+    "url": "https://ice23.securenetsystems.net/WSUMFM",
+    "genre": "Alternative",
+    "tags": [
+      "college",
+      "indie",
+      "midwest"
+    ],
+    "site": "wsum.org",
+    "donate": "https://wsum.org/donate-to-wsum-madison-student-radio/",
+    "rss": null
+  },
+  {
+    "call": "WTUL",
+    "freq": "91.5 FM",
+    "org": "Tulane University",
+    "city_state": "New Orleans, LA",
+    "url": "https://stream.wtulneworleans.com/",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "southeast"
+    ],
+    "site": "wtul.fm",
+    "donate": "https://give.tulane.edu/wtul-s-53rd-annual-rock-on-survival-marathon",
+    "rss": null
+  },
+  {
+    "call": "WUNH",
+    "freq": "91.3 FM",
+    "org": "UNH",
+    "city_state": "Durham, NH",
+    "url": "http://s9.viastreaming.net:9000/;.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new england"
+    ],
+    "site": "wunh.unh.edu",
+    "donate": "https://www.givecampus.com/campaigns/41451/donations/new",
+    "rss": null
+  },
+  {
+    "call": "WUOG",
+    "freq": "90.5 FM",
+    "org": "University of Georgia",
+    "city_state": "Athens, GA",
+    "url": "http://stream.wuog.org:8000/stream",
+    "genre": "Indie \u00b7 Alternative",
+    "tags": [
+      "college",
+      "indie",
+      "southeast"
+    ],
+    "site": "wuog.org",
+    "donate": "https://gail.uga.edu/commit?search=91946000",
+    "rss": null
+  },
+  {
+    "call": "WUVT",
+    "freq": "90.7 FM",
+    "org": "Virginia Tech",
+    "city_state": "Blacksburg, VA",
+    "url": "http://engine.wuvt.vt.edu:8000/wuvt.ogg",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "mid-atlantic"
+    ],
+    "site": "wuvt.vt.edu",
+    "donate": "https://www.wuvt.vt.edu/donate",
+    "rss": null
+  },
+  {
+    "call": "WVFS",
+    "freq": "89.7 FM",
+    "org": "Florida State University",
+    "city_state": "Tallahassee, FL",
+    "url": "http://voice.wvfs.fsu.edu:8000/stream",
+    "genre": "Freeform \u00b7 Alternative",
+    "tags": [
+      "college",
+      "freeform",
+      "southeast"
+    ],
+    "site": "wvfs.fsu.edu",
+    "donate": "https://wvfs.fsu.edu/support-wvfs/",
+    "rss": null
+  },
+  {
+    "call": "WVKR",
+    "freq": "91.3 FM",
+    "org": "Vassar College",
+    "city_state": "Poughkeepsie, NY",
+    "url": "https://26733.live.streamtheworld.com/WVKRFM.mp3",
+    "genre": "Freeform",
+    "tags": [
+      "college",
+      "freeform",
+      "new york"
+    ],
+    "site": "wvkr.vassar.edu",
+    "donate": "https://wvkr.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WWOZ",
+    "freq": "90.7 FM",
+    "org": "Friends of WWOZ",
+    "city_state": "New Orleans, LA",
+    "url": "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3",
+    "genre": "Jazz \u00b7 Blues \u00b7 New Orleans",
+    "tags": [
+      "community",
+      "jazz",
+      "blues",
+      "southeast"
+    ],
+    "site": "wwoz.org",
+    "donate": "https://wwoz.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WXPN",
+    "freq": "88.5 FM",
+    "org": "University of Pennsylvania",
+    "city_state": "Philadelphia, PA",
+    "url": "https://wxpn.xpn.org/xpnmp3hi",
+    "genre": "Adult Album Alternative",
+    "tags": [
+      "college",
+      "public",
+      "indie",
+      "mid-atlantic",
+      "philadelphia"
+    ],
+    "site": "xpn.org",
+    "donate": "https://xpn.org/donate",
+    "rss": null
+  },
+  {
+    "call": "WXYC",
+    "freq": "89.3 FM",
+    "org": "UNC Chapel Hill",
+    "city_state": "Chapel Hill, NC",
+    "url": "https://audio-mp3.ibiblio.org/wxyc.mp3",
+    "genre": "Freeform \u00b7 Eclectic",
+    "tags": [
+      "college",
+      "freeform",
+      "southeast"
+    ],
+    "site": "wxyc.org",
+    "donate": null,
+    "rss": null
+  },
+  {
+    "call": "WYSO",
+    "freq": "91.3 FM",
+    "org": "Antioch College",
+    "city_state": "Yellow Springs, OH",
+    "url": "http://26423.live.streamtheworld.com/WYSOFM_SC",
+    "genre": "Public Radio \u00b7 Eclectic",
+    "tags": [
+      "public",
+      "community",
+      "midwest"
+    ],
+    "site": "wyso.org",
+    "donate": "https://www.wcsb.org/about/donate/",
+    "rss": null
+  },
+  {
+    "call": "WZBC",
+    "freq": "90.3 FM",
+    "org": "Boston College",
+    "city_state": "Newton, MA",
+    "url": "https://stream.wzbc.org/wzbc",
+    "genre": "Freeform \u00b7 Alternative",
+    "tags": [
+      "college",
+      "freeform",
+      "boston",
+      "new england"
+    ],
+    "site": "wzbc.org",
+    "donate": null,
+    "rss": null
+  }
+]

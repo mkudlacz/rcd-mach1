@@ -13,7 +13,7 @@ Moved into its own project on 2026-07-15 — previously developed inside the Lef
 | **Status** | Defined | Defined | Option | **Build this one** | Defined | Defined |
 | **Est. Cost** | ~$135 | ~$150 | ~$160 | ~$175 | ~$175 | ~$260 |
 | **Display/Audio HAT** | AK2515 VFD | WhisPlay HAT | Pirate Audio Line-Out | **Waveshare WM8960 Audio HAT (stacked) + cabled display (separate)** | AK2515 VFD | AK2515 VFD |
-| **Display** | VFD 25×15 | 1.69" 240×280 color | 1.3" 240×240 IPS | **1.69" 240×280 color, same panel as WhisPlay used — cabled, not stacked** | VFD 25×15 | VFD 25×15 |
+| **Display** | VFD 25×15 | 1.69" 240×280 color | 1.3" 240×240 IPS | **2" 240×320 color, cabled — pin-compatible 1.69" 240×280 also in use, for a planned smaller companion build (see Display section)** | VFD 25×15 | VFD 25×15 |
 | **Spectrum** | Hardware | Software FFT | Software FFT | **Undecided — Now Playing may be static text only** | Hardware | Hardware |
 | **Audio out** | Bluetooth | BT + speaker | BT + 3.5mm | **BT + speaker** | BT + RCA | BT + RCA |
 | **Speaker** | None | Built-in (small) | Separate | **Built-in, mono — evaluating 2" sq. vs. Dayton PC83-8 3" (both in hand)** | None | None |
@@ -240,13 +240,15 @@ A single flat list mixing favorited content from both apps (no app-selection ste
 
 **Resolved 2026-09-07:** the short edge grew to 2.5" deep × 3" tall specifically to fit two matched 30–35mm knobs side by side without shrinking either one.
 
-### Display — Waveshare 1.69" Cabled Module (WhisPlay Dropped)
+### Display — Waveshare Cabled Modules, Two Sizes in Play (WhisPlay Dropped)
 
 **WhisPlay was dropped entirely on 2026-07-18**, not just its unused button/LED/mic features. The reasoning: WhisPlay welds the screen and the header-stacking audio board into one rigid PCB, which forces the screen's physical position to be dictated by GPIO header geometry rather than by where the enclosure actually needs it. Real board photos confirmed the header runs directly behind the screen (see the resolved Open Questions history below), which meant every fix short of this one was a workaround for a coupling this project never needed. WhisPlay's bundled extras — dual mics, RGB LED, onboard button, onboard speaker — were built for PiSugar's own target use case (a voice-assistant terminal), not this radio; keeping WhisPlay meant paying for and physically routing around hardware serving a product not being built here.
 
-**Replacement: [Waveshare 1.69inch LCD Display Module](https://www.waveshare.com/1.69inch-lcd-module.htm)** — the *same panel* WhisPlay used (240×280, IPS, ST7789V2 driver chip), sold as a bare module on a **20cm GH1.25 8-pin cable** instead of a rigid stacked board. Every dimension already worked out for this screen carries over unchanged: ~28×33mm active area, landscape-leaning (~1.17:1) orientation, `luma.lcd`/`ST7789` driver notes. Only the mounting changes — cabled means the screen goes exactly where the enclosure wants it, flush behind the front panel, fully decoupled from where the compute stack or audio board physically sit. Confirmed via Waveshare's own product page and wiki (see Reference).
+**Replacement, originally: [Waveshare 1.69inch LCD Display Module](https://www.waveshare.com/1.69inch-lcd-module.htm)** — the *same panel* WhisPlay used (240×280, IPS, ST7789V2 driver chip), sold as a bare module on a **20cm GH1.25 8-pin cable** instead of a rigid stacked board. ~28×33mm active area, landscape-leaning (~1.17:1) orientation, `luma.lcd`/`ST7789` driver notes. Confirmed via Waveshare's own product page and wiki (see Reference).
 
-**Wiring**: 8 signals total — SCLK, MOSI, CS, D/C, RST, backlight, plus VCC and GND. Standard, well-documented SPI pattern (confirmed against Adafruit's guides for the same class of display) — no new driver risk beyond what was already assumed for this exact panel under WhisPlay.
+**Two-build plan, as of 2026-09-16: the 2" panel is what's actually being built first, with the 1.69" kept for a planned second, smaller build after.** Matt has a used Pi Zero board, encoders, and a speaker already in hand for that second build — a few more components still needed, not yet spec'd out as its own parts list. The **[Waveshare 2inch LCD Display Module](https://www.waveshare.com/2inch-lcd-module.htm)** (240×320, IPS, ST7789V driver — same chip family, bigger active area, ~30.6×40.8mm) is now physically installed on the primary build and confirmed working end-to-end (driver swapped in `station_browser.py`/`ia_favorites.py`, both apps redrawn to use the full width — see `software/`'s own history for that work). Real, useful finding from getting both panels in hand: **they're pin-compatible** — identical 8-signal wiring (confirmed against Waveshare's own wiki PDF for the 2", saved in `research/`), so the two builds don't need separate wiring plans, just a different module on the end of the same cable.
+
+**Wiring** (both panels, identical): 8 signals total — SCLK, MOSI, CS, D/C, RST, backlight, plus VCC and GND. Standard, well-documented SPI pattern (confirmed against Adafruit's guides for the same class of display, and independently against Waveshare's own pin tables for both specific modules) — no new driver risk beyond what was already assumed under WhisPlay. One real deviation from Waveshare's own stock default on both panels: backlight moves from their default GPIO18 to GPIO22, since GPIO18 collides with the WM8960 HAT's I²S bit clock — see `site/pinout-map.html` for the confirmed pin table.
 
 **This also eliminates the "wire before stacking" workaround entirely.** Nothing forces an assembly order anymore — the display was the only thing whose position mattered, and it's no longer stacked on anything.
 
@@ -441,6 +443,20 @@ This directly de-risks the Browse-at-2,500-items problem below: on-device Browse
 - **Trust model.** Nothing in this project has any auth anywhere yet — SSH is password-only, the mirror server is wide open on the LAN — and that's been fine so far because everything exposed has been either read-only or physically local. A command API that can actually control playback is the first piece meaningfully more sensitive than that. Probably still fine to just trust the LAN for a v1, but that's a call worth making on purpose once, not sliding into by default.
 - **V1 control scope.** Full parity (station/track select + skip + volume + mute) vs. a smaller first cut (station select only, say). This also revives the still-unresolved shared-shell-vs-per-app-API question in Open Questions below — this feature is what actually forces that architecture decision to get made rather than deferred again.
 
+### Content Tiers — Curated / Discovery / User Favorites (future, not spec'd)
+
+Matt's direction, 2026-09-13, still forming — recorded here as a real destination, not a plan to build yet. No Tape Left Behind currently has exactly one tier on-device: a single hardcoded curated list (`FAVORITE_IDS`, Matt's own ~350 shows). The NTLB web app already has a richer shape — curated favorites, a Discover mode over the full collection, and per-browser user favorites — and Matt wants Mach 1 to eventually grow toward that same three-tier model: curated list (as now), Discovery (browse the full ~3,373-item collection, not just the curated subset), and the ability for a user to build their own favorites — ideally interactable/creatable on the device itself, with the web app's nicer browsing UI as one way to *build* those lists too.
+
+**Explicitly called out as a real step toward this, not incidental:** the venue/track-title parsing work done 2026-09-13 (see `extract_venue`, `extract_tracks` in `software/ia_favorites.py`) had to be made robust against genuinely inconsistent real-world IA metadata formats precisely because it can't assume a hand-picked, pre-vetted list — that's exactly the bar Discovery mode would need anyway, so it generalizes for free.
+
+**Four real open snags, surfaced but not resolved:**
+- **No sync mechanism exists yet, and it's not obvious.** NTLB's own favorites live in browser `localStorage` with zero backend — its current "sync" is a manually-exported/pasted URL hash (`encodeFavsHash`/`decodeFavsHash`), not a live sync. Getting a web-app-built favorites list onto the device means either carrying that hash over manually (extending the existing "Restore Starred" pattern this project already has), or building real shared storage, which neither app has today.
+- **Single-user or multi-user, undecided, and it changes the shape a lot.** "Users" plural implies genuinely different people each with their own list; a single evolving list that's just Matt across devices is a much simpler problem. Worth deciding early since it drives whether "sync" means one list or N.
+- **Discovery at device scale is a bigger number than the curated case.** The one-time venue-cache cost fixed the same day (see Software Updates) was for ~350 shows; the full collection is ~3,373 — roughly 10x if Discovery mode tried to eagerly precompute venue for everything the way the curated list does now. Would need to be lazy/on-demand per-show instead, not a reuse of today's eager-cache pattern.
+- **On-device favoriting is a new interaction, not just a data change.** Something like long-press-to-favorite while browsing Discovery, on hardware whose entire input vocabulary today is two rotary encoders' worth of turns/clicks.
+
+**Concrete shape for the Discovery tier specifically, per Matt 2026-09-13 — logged, explicitly not built.** A menu sitting above the existing Artists level, offering Discover-style categories: Popular in the Archive, Favorites (the existing curated list), New to the Archive (shows added in the last 30 days), each organized by Artist / Artists / Years — i.e., the same Artist → Year → Show hierarchy `ia_favorites.py` already has (see the Years tier added the same day), just fed from a different underlying set depending on which category is picked, rather than always the fixed `FAVORITE_IDS` list. "Popular" and "New" both need data the app doesn't currently fetch at all (a popularity ranking across the full collection, and a way to filter by add-date) — real, unscoped work, not a small addition to what's there. Matt was clear this is future/backlog, not something to build alongside tonight's fixes.
+
 ### Open Questions — Platform Layer
 
 - [ ] Trigger gesture for the System Selector — short click or long-press of the volume encoder — not decided
@@ -626,13 +642,13 @@ Mk.3 hardware in a fully custom CNC aluminum + walnut enclosure. Battery added.
 
 ## Mk.2C Shopping List (canonical build)
 
-Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everything else Amazon or local.
+Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everything else Amazon or local. Display line reflects the primary build (2" panel, in hand and installed as of 2026-09-16) — see the note below for the planned second, smaller build.
 
 | Item | Where | ~Price |
 |------|-------|--------|
 | Raspberry Pi Zero 2W | raspberrypi.com or Adafruit | $15 |
 | Waveshare WM8960 Audio HAT | waveshare.com (confirm exact product page) | ~$15 |
-| Waveshare 1.69" LCD Display Module | waveshare.com/1.69inch-lcd-module.htm | ~$15 |
+| Waveshare 2" LCD Display Module | waveshare.com/2inch-lcd-module.htm | ~$15 |
 | PiSugar S, 1200mAh | pisugar.com | ~$30 |
 | KY-040 rotary encoder ×2 | Amazon | $10 |
 | ABS plastic knobs ×2, 6mm D-shaft (ordered 2026-09-06, replaces originally-speced machined aluminum) | Amazon (MECCANIXITY) | ~$18 |
@@ -648,6 +664,8 @@ Buy Pi + PiSugar from their makers, WM8960 HAT + display from Waveshare, everyth
 | Silver decal/vinyl, cut with a window over the screen | Amazon / sign shop | $5 |
 | Misc (standoffs, screws) | Amazon | $10 |
 | **Total** | | **~$200–225** |
+
+**Planned second build, smaller, using the 1.69" panel instead** — not its own finalized parts list yet, just what's already in hand as of 2026-09-16: a used Raspberry Pi Zero board, rotary encoders, and a speaker, sourced separately from the list above. A few more components still needed before that build's own shopping list is worth writing out. Display and wiring are identical in kind to the 2" build (see the Display section above) — same 8-pin cable, same pin table, just a smaller panel and presumably a smaller enclosure, not yet designed.
 
 ---
 
