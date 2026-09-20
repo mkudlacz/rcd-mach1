@@ -61,7 +61,7 @@
   </div>
 
   <div id="bar">
-    <input id="host" placeholder="rcd-mach1.local:8000" />
+    <input id="host" placeholder="rcd-mach1.local" />
     <button onclick="save()">Connect</button>
   </div>
 
@@ -70,6 +70,7 @@
     <div class="launcher-row">
       <button data-start="station_browser">▶ Left of the Dial</button>
       <button data-start="ia_favorites">▶ No Tape Left Behind</button>
+      <button data-start="pocket_protest">▶ This Is a Pocket Protest</button>
     </div>
     <div id="runningPanel" hidden>
       <div id="runningLabel"></div>
@@ -85,7 +86,7 @@ const status = document.getElementById('status');
 const ctrlStatus = document.getElementById('ctrlStatus');
 const playerSection = document.getElementById('playerSection');
 const controlButtons = document.querySelectorAll('.controls-row button');
-input.value = localStorage.getItem('mach1_mirror_host') || 'rcd-mach1.local:8000';
+input.value = localStorage.getItem('mach1_mirror_host') || 'rcd-mach1.local';
 
 function save() {
   localStorage.setItem('mach1_mirror_host', input.value.trim());
@@ -102,7 +103,7 @@ const HIDE_AFTER_MISSES = 3;
 
 function tick() {
   const host = input.value.trim();
-  if (!host) { status.textContent = 'enter host:port above'; return; }
+  if (!host) { status.textContent = 'enter host above'; return; }
   const url = `http://${host}/mirror.png?t=${Date.now()}`;
   const probe = new Image();
   probe.onload = () => {
@@ -120,8 +121,9 @@ function tick() {
 }
 
 // Controls talk to a separate in-process server on the app itself (port
-// 8001), not the plain http.server (port 8000) that serves the mirror image
-// — same host, different port, same trust-the-LAN posture as the mirror.
+// 8001), not the plain http.server (port 80, the default — no port needed
+// in the URL) that serves the mirror image — same host, different port,
+// same trust-the-LAN posture as the mirror.
 function controlHost() {
   const host = input.value.trim();
   return host.split(':')[0] + ':8001';
@@ -170,7 +172,7 @@ const runningPanel = document.getElementById('runningPanel');
 const runningLabel = document.getElementById('runningLabel');
 const logBox = document.getElementById('logBox');
 const startButtons = document.querySelectorAll('[data-start]');
-const APP_LABELS = { station_browser: 'Left of the Dial Tuner', ia_favorites: 'No Tape Left Behind' };
+const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'No Tape Left Behind', pocket_protest: 'This Is a Pocket Protest' };
 
 function launcherHost() {
   const host = input.value.trim();

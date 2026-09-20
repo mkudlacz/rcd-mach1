@@ -44,6 +44,31 @@ from zoneinfo import ZoneInfo
 
 SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Structured logging (Matt 2026-09-19: "what do we want the logs to
+# capture") — one JSON object per line instead of free prose, so it's
+# still readable in a terminal/tail but also reliably parseable by
+# another script later, e.g. something reacting to specific event types.
+# Not a replacement for every print() in this file, just the real state
+# transitions worth being able to reconstruct a timeline from afterward
+# (station/volume/mute changes, backlight sleep/wake) — those are the
+# ones that have actually mattered when debugging a real incident so far.
+# `current_input_source` is set briefly by whichever entry point is
+# currently handling an input (wake_or() for physical, the remote
+# ControlHandler for remote) so log_event() calls deeper in the call
+# stack can tag *why* something happened without threading a source
+# parameter through every function signature.
+current_input_source = "system"
+
+
+def log_event(event, **fields):
+    entry = {
+        "ts": datetime.datetime.now().isoformat(timespec="seconds"),
+        "event": event,
+        "source": current_input_source,
+        **fields,
+    }
+    print(json.dumps(entry))
+
 # Station data lives in stations.json (next to this script), not hardcoded
 # here — edit it with stations_editor.html rather than by hand, so the three
 # structures below never drift out of sync with each other.
@@ -467,12 +492,26 @@ def truncate_to_width(draw, text, font, max_width):
     return text + "…"
 
 
+BACKLIGHT_ON_DUTY = 50
+
 disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
-disp.bl_DutyCycle(50)
+disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
 import mirror
-disp = mirror.wrap(disp)
+disp = mirror.wrap(disp, should_push=lambda: not backlight_asleep)
+
+
+def show(canvas):
+    """The single choke point every draw_*() calls instead of
+    disp.ShowImage(canvas.rotate(90, expand=True)) directly. The real
+    hardware push is skipped while the backlight's asleep (mirror.py's
+    should_push gate handles that), but mirror.png always gets written
+    regardless — so the mirror page stays live even while the physical
+    screen is dark, instead of freezing (Matt 2026-09-19: "if the
+    display is asleep and you use mirror to change the song, it should
+    update")."""
+    disp.ShowImage(canvas.rotate(90, expand=True))
 
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1)
@@ -718,7 +757,7 @@ def draw_card():
             draw.text((PAD, CONTENT_TOP + 82), "No starred stations", font=font_org, fill=DIM)
             draw.text((PAD, CONTENT_TOP + 112), "Press Select on any", font=font_meta, fill=FAINT)
             draw.text((PAD, CONTENT_TOP + 130), "station to star it.", font=font_meta, fill=FAINT)
-            disp.ShowImage(canvas.rotate(90, expand=True))
+            show(canvas)
             return
 
         call, freq, org, city_state = station["call"], station["freq"], station["org"], station["city_state"]
@@ -826,7 +865,7 @@ def draw_card():
         b_text_w = draw.textlength(b_big, font=font_local_time)
         draw.text((section_b_x + section_b_w - b_text_w - 10, widget_y + 3), b_big, font=font_local_time, fill=WHITE)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def station_row_label(s):
@@ -852,7 +891,7 @@ def draw_menu_list(title, items, idx, label_fn):
         draw.text((PAD, PAD), title[:26], font=font_org, fill=GOLD)
 
         if not items:
-            disp.ShowImage(canvas.rotate(90, expand=True))
+            show(canvas)
             return
 
         row_h = 30
@@ -879,7 +918,7 @@ def draw_menu_list(title, items, idx, label_fn):
             text_y = row_y + (row_h - (bottom - top)) / 2 - top
             draw.text((PAD, text_y), label, font=font, fill=color)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def current_detail_actions():
@@ -936,7 +975,7 @@ def draw_detail_view():
             else:
                 draw.text((x, row_y + 4), label, font=font_org, fill=DIM)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def draw_reorder_view():
@@ -964,7 +1003,7 @@ def draw_reorder_view():
         cap_w = draw.textlength(caption, font=font_meta)
         draw.text(((SCREEN_W - cap_w) / 2, 172), caption, font=font_meta, fill=DIM)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def treetop_label(item):
@@ -1069,6 +1108,119 @@ def arm_idle_revert():
         idle_revert_timer.start()
 
 
+# Backlight sleep, 30s after the last real physical input (Matt 2026-09-19).
+# Deliberately NOT reset by render() the way arm_idle_revert() above is —
+# the 4s Section A ticker calls render() continuously while sitting on Now
+# Playing, so reusing that hook would mean the backlight almost never
+# actually sleeps in the most common resting state. This timer is only
+# ever reset by wake_or() below, from the seven real input handlers.
+BACKLIGHT_SLEEP_SECONDS = 30
+# A single physical detent on these encoders fires when_rotated more than
+# once — real electrical sub-pulses, not a library quirk — confirmed live
+# 2026-09-19: one turn woke the backlight *and* moved the dial one step,
+# because only the very first callback was being swallowed while a later
+# sub-pulse of that same turn already found the backlight awake. Fixed with
+# a SLIDING grace window: every swallowed pulse pushes the window further
+# out, so as long as pulses keep arriving faster than the gap, it's still
+# "one gesture," however long it actually runs.
+#
+# An earlier version of this also snapshotted (mode, dial position, volume,
+# mute) on sleep and force-restored it on wake, as an extra backstop. Real
+# bug, found live 2026-09-19: that backstop can't distinguish "the waking
+# gesture's own stray pulses" from "a legitimate change made through the
+# mirror's remote controls while asleep" — it reverted BOTH, discarding
+# real state changes made during however long the screen had been dark.
+# Removed. The sliding window alone already does the one job that was
+# actually needed (don't let the wake gesture itself navigate); waking
+# now just re-renders whatever is currently, actually true.
+BACKLIGHT_WAKE_GRACE = 0.3
+backlight_asleep = False
+backlight_timer = None
+backlight_wake_until = 0.0
+
+
+def cancel_backlight_sleep():
+    global backlight_timer
+    if backlight_timer is not None:
+        backlight_timer.cancel()
+        backlight_timer = None
+
+
+def sleep_backlight():
+    global backlight_asleep, backlight_timer
+    backlight_timer = None
+    backlight_asleep = True
+    disp.bl_DutyCycle(0)
+    log_event("backlight_sleep", station=playing_call, mode=mode)
+
+
+def arm_backlight_sleep():
+    global backlight_timer
+    cancel_backlight_sleep()
+    backlight_timer = threading.Timer(BACKLIGHT_SLEEP_SECONDS, sleep_backlight)
+    backlight_timer.daemon = True
+    backlight_timer.start()
+
+
+def wake_backlight():
+    """Wakes the backlight and re-renders whatever is currently, actually
+    true — not a snapshot from whenever it fell asleep (see the comment
+    above BACKLIGHT_WAKE_GRACE for why that was wrong). mirror.py's own
+    should_push gate is what actually keeps the physical SPI push off
+    while asleep; this function is responsible for the backlight duty
+    cycle, the timer, and one more thing:
+
+    gpiozero's RotaryEncoder updates browse_enc.steps on every raw
+    electrical pulse, from inside the library itself, regardless of
+    whether wake_or()'s swallow logic ever calls the real action. So a
+    swallowed wake gesture can still silently move the dial position
+    even though nothing real happened — same bug class caught live in
+    ia_favorites.py 2026-09-19 (turning the dial to wake mid-track
+    visually "advanced" the track while the audio correctly never
+    changed). draw_card() trusts browse_enc.steps to find which station
+    to show in MODE_NOW_PLAYING, so resync it to the real playing
+    station before rendering, freshly computed from playing_call (not a
+    snapshot), so it's correct even if the station changed via remote
+    control while asleep."""
+    global backlight_asleep, backlight_wake_until
+    backlight_asleep = False
+    backlight_wake_until = time.time() + BACKLIGHT_WAKE_GRACE
+    if mode == MODE_NOW_PLAYING and playing_call is not None:
+        items = current_station_list()
+        browse_enc.steps = next((i for i, s in enumerate(items) if s.get("call") == playing_call), browse_enc.steps)
+    disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+    render()
+    arm_backlight_sleep()
+    log_event("backlight_wake", station=playing_call, mode=mode)
+
+
+def wake_or(action):
+    """Most real input handlers route through here instead of being
+    wired to their action directly. Asleep, or still inside the
+    post-wake grace window: this input is swallowed — wakes the
+    backlight (if it wasn't already) but never reaches `action` — so
+    the whole physical gesture that wakes the screen never also
+    navigates/changes volume, even though it fires several raw
+    when_rotated events. Each swallowed pulse also pushes the grace
+    window further out (sliding, not one-shot), so a longer burst of
+    sub-pulses from a single turn still reads as one gesture. Fully
+    awake: runs `action` normally and resets the sleep timer (Matt
+    2026-09-19). The Back button's hold/release pair doesn't use this —
+    see _on_back_held/_on_back_released, which need to treat one
+    physical long-press as a single swallowable gesture split across
+    two callbacks, not two independently-swallowable inputs."""
+    global backlight_wake_until, current_input_source
+    if backlight_asleep:
+        wake_backlight()
+    elif time.time() < backlight_wake_until:
+        backlight_wake_until = time.time() + BACKLIGHT_WAKE_GRACE
+    else:
+        current_input_source = "physical"
+        action()
+        current_input_source = "system"
+        arm_backlight_sleep()
+
+
 def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     """draw_fn, if given, replaces the default line1/line2 text layout —
     used by the volume panel below without duplicating the revert-timer
@@ -1087,7 +1239,7 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
         else:
             draw.text((PAD, 90), line1, font=font_call, fill=GOLD)
             draw.text((PAD, 150), line2, font=font_org, fill=DIM)
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
     if overlay_timer is not None:
         overlay_timer.cancel()
@@ -1298,7 +1450,7 @@ def mark_not_available(proc):
         return  # already superseded by a newer selection — not a real failure
     cancel_tune_timeout()
     stream_failed = True
-    print("Stream not available.")
+    log_event("stream_failed", call=playing_call)
     if not overlay_active:
         render()
 
@@ -1318,7 +1470,7 @@ def play_selected():
         call, url = station["call"], station["url"]
         cancel_auto_tune()
         stop_playback()
-        print(f"Playing: {call}")
+        log_event("station_change", call=call, previous=playing_call)
         stream_confirmed = False
         stream_failed = False
         start_tuning_bounce(parse_freq_mhz(station["freq"]))
@@ -1689,18 +1841,34 @@ def _on_back_held():
     same clean-exit path the mirror's own Stop button uses — rather than
     the in-app treetop (Matt 2026-09-13: "save the long press of back for
     getting to the app launcher"). A physical way to switch apps without
-    needing a phone."""
+    needing a phone.
+
+    Doesn't route through wake_or() — a hold/release is one physical
+    gesture split across two gpiozero callbacks sharing _back_held_fired,
+    and wake_or() assumes one callback = one swallowable input. Handled
+    directly instead: _back_held_fired is set unconditionally (even when
+    swallowed) so the matching _on_back_released knows this release
+    belongs to an already-handled hold and doesn't fall through to
+    on_back_short() (Matt 2026-09-19)."""
     global _back_held_fired
     _back_held_fired = True
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
     remote_kill()
 
 
 def _on_back_released():
     global _back_held_fired
-    if _back_held_fired:
-        _back_held_fired = False
+    was_held = _back_held_fired
+    _back_held_fired = False
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
+    if was_held:
         return
     on_back_short()
+    arm_backlight_sleep()
 
 
 VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
@@ -1773,7 +1941,7 @@ def set_volume(new_volume):
     global volume
     volume = max(VOLUME_FLOOR, min(100, new_volume))
     subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
-    print(f"Volume: {volume}%")
+    log_event("volume_change", volume=volume)
     show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
@@ -1800,20 +1968,23 @@ def toggle_mute():
         pre_mute_volume = volume
         volume = 0
         subprocess.run(["amixer", "sset", "Speaker", "0%"], capture_output=True)
-        print("Muted")
+        log_event("mute_change", muted=True)
         show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, 0, muted=True))
     else:
-        print("Unmuted")
+        log_event("mute_change", muted=False)
         set_volume(pre_mute_volume)
 
 
-browse_enc.when_rotated = on_rotate
-browse_btn.when_pressed = on_browse_click
+# back_btn's pair isn't wrapped in wake_or() here — they already handle
+# sleep/wake themselves, see _on_back_held's docstring for why.
+browse_enc.when_rotated = lambda: wake_or(on_rotate)
+browse_btn.when_pressed = lambda: wake_or(on_browse_click)
 back_btn.when_held = _on_back_held
 back_btn.when_released = _on_back_released
-vol_enc.when_rotated_clockwise = volume_up
-vol_enc.when_rotated_counter_clockwise = volume_down
-vol_btn.when_pressed = toggle_mute
+vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
+vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
+vol_btn.when_pressed = lambda: wake_or(toggle_mute)
+arm_backlight_sleep()
 
 
 # Remote control, for the mirror viewer page — trust-the-LAN, no auth, same
@@ -1907,11 +2078,14 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(404, {"error": "not found"})
 
     def do_POST(self):
+        global current_input_source
         action = self.ACTIONS.get(self.path)
         if action is None:
             self._send_json(404, {"error": "not found"})
             return
+        current_input_source = "remote"
         action()
+        current_input_source = "system"
         self._send_json(200, control_state())
 
     def do_OPTIONS(self):

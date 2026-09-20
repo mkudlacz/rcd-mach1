@@ -30,12 +30,45 @@ HOME = os.path.expanduser("~")
 APPS = {
     "station_browser": os.path.join(HOME, "station_browser.py"),
     "ia_favorites": os.path.join(HOME, "ia_favorites.py"),
+    "pocket_protest": os.path.join(HOME, "pocket_protest.py"),
 }
 LAUNCHER_PORT = 8002
 
 current_proc = None
 current_app = None
 lock = threading.Lock()  # serializes start/stop against each other; status reads stay lock-free (fine, non-critical)
+
+# Session resume (Matt 2026-09-19): a small dedicated state file recording
+# which app is currently running — not derived from a log, deliberately.
+# A log is a history of events; this is the *current* value of one thing,
+# kept up to date, which is what a boot-time "what should I resume"
+# decision actually needs — re-scanning a growing log file for the last
+# relevant line every boot would be slower and more fragile (log rotation,
+# format drift) for no benefit over just writing the one fact down.
+# Written on every successful start_app(); cleared only on an *explicit*
+# /stop — so a reboot after a genuine "stop everything" stays stopped,
+# but a reboot that interrupts a running session (power loss, or Matt
+# just power-cycling to test something) comes back to the same app.
+LAST_APP_PATH = os.path.join(HOME, "last_app.json")
+
+
+def save_last_app(name):
+    tmp = LAST_APP_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"last_app": name}, f)
+    os.replace(tmp, LAST_APP_PATH)  # atomic, same pattern as mirror.py's mirror.png write
+
+
+def clear_last_app():
+    save_last_app(None)
+
+
+def load_last_app():
+    try:
+        with open(LAST_APP_PATH) as f:
+            return json.load(f).get("last_app")
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
 
 
 def running_app_name():
@@ -111,6 +144,7 @@ def stop_current_locked(timeout=5):
 def stop_current():
     with lock:
         stop_current_locked()
+        clear_last_app()  # explicit stop, not a switch — see LAST_APP_PATH comment above
 
 
 LOG_TAIL_LINES = 30
@@ -153,6 +187,7 @@ def start_app(name):
             start_new_session=True,
         )
         current_app = name
+        save_last_app(name)
     return True
 
 
@@ -202,4 +237,13 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = http.server.ThreadingHTTPServer(("0.0.0.0", LAUNCHER_PORT), LauncherHandler)
     print(f"Mach 1 launcher listening on :{LAUNCHER_PORT}")
+    # Resume whatever was last running — only if nothing's already running
+    # (e.g. this launcher restarting on its own, with an app it didn't
+    # start still up) and only if there's actually a recorded last app
+    # (a fresh device, or one that was explicitly stopped, stays stopped).
+    if running_app_name() is None:
+        last = load_last_app()
+        if last in APPS:
+            print(f"Resuming last session: {last}")
+            start_app(last)
     server.serve_forever()

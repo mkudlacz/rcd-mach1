@@ -30,6 +30,22 @@ import signal
 
 _SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Structured logging (Matt 2026-09-19: "what do we want the logs to
+# capture") — one JSON object per line, readable in a terminal/tail and
+# reliably parseable by another script later. Same pattern as
+# station_browser.py — see that file's comment for the full reasoning.
+current_input_source = "system"
+
+
+def log_event(event, **fields):
+    entry = {
+        "ts": datetime.datetime.now().isoformat(timespec="seconds"),
+        "event": event,
+        "source": current_input_source,
+        **fields,
+    }
+    print(json.dumps(entry))
+
 # Favorited concert IDs live in ia_favorite_shows.json (next to this
 # script), not hardcoded here — same pattern as station_browser.py's
 # stations.json, for the same reason: easy to edit without touching code,
@@ -280,12 +296,24 @@ def format_date_short(date_str):
     except Exception:
         return (date_str or "")[:10]
 
+BACKLIGHT_ON_DUTY = 50
+
 disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
-disp.bl_DutyCycle(50)
+disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
 import mirror
-disp = mirror.wrap(disp)
+disp = mirror.wrap(disp, should_push=lambda: not backlight_asleep)
+
+
+def show(canvas):
+    """The single choke point every draw_*() calls instead of
+    disp.ShowImage(canvas.rotate(90, expand=True)) directly. The real
+    hardware push is skipped while the backlight's asleep (mirror.py's
+    should_push gate), but mirror.png always gets written regardless —
+    so the mirror page stays live even while the physical screen is
+    dark. Same pattern as station_browser.py (Matt 2026-09-19)."""
+    disp.ShowImage(canvas.rotate(90, expand=True))
 
 print("Fetching your favorites' metadata from Internet Archive...")
 
@@ -593,7 +621,7 @@ def draw_loading_progress(done, total, label="Loading venue data…"):
         count_w = draw.textlength(count_label, font=count_font)
         draw.text(((SCREEN_W - count_w) / 2, bar_bottom + 12), count_label, font=count_font, fill=DIM)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def build_venue_cache():
@@ -717,7 +745,7 @@ def draw_list():
         tag = f"Playing: {selected_show.get('creator')}" if playing else "press to select"
         draw.text((PAD, 214), tag[:34], font=font_meta, fill=FAINT)
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 TRACK_SCROLL_INTERVAL = 0.08  # redraw cadence for smooth animation — separate from MARQUEE_SPEED below,
@@ -789,6 +817,8 @@ context_ticker_timer = None
 
 def tick_context():
     global context_ticker_timer
+    if shutting_down:
+        return  # don't reschedule or draw once shutdown's begun — see shutting_down's own comment
     if level == LEVEL_TRACKS and not overlay_active:
         draw_tracks_view()
     context_ticker_timer = threading.Timer(CONTEXT_TICK_INTERVAL, tick_context)
@@ -1040,7 +1070,7 @@ def draw_tracks_view():
             label, font=label_font, fill=ORANGE,
         )
 
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
 
 def stop_playback():
@@ -1091,6 +1121,111 @@ def arm_idle_revert():
         idle_revert_timer.start()
 
 
+def render():
+    """Redraws whatever's currently supposed to be on screen, for
+    wake_backlight() to call — this app doesn't otherwise have a single
+    dispatcher the way station_browser.py's render() is, each handler
+    just calls draw_list()/draw_tracks_view() directly."""
+    if level == LEVEL_TRACKS:
+        draw_tracks_view()
+    else:
+        draw_list()
+
+
+# Backlight sleep, same design as station_browser.py's (Matt 2026-09-19):
+# a sliding grace window swallows every pulse of one physical gesture
+# (cheap rotary encoders fire when_rotated more than once per detent) —
+# every swallowed pulse pushes the window further out, so as long as
+# pulses keep arriving faster than the gap, it's still "one gesture,"
+# however long it actually runs.
+#
+# An earlier version also snapshotted (level, artist, year, show, dial
+# position, track index, volume, mute) on sleep and force-restored it on
+# wake, as an extra backstop. Real bug, found live 2026-09-19: that can't
+# distinguish "the waking gesture's own stray pulses" from "a legitimate
+# change made through the mirror's remote controls while asleep" — it
+# reverted both, discarding real state changes (e.g. tracks the app kept
+# advancing through on its own) made during however long the screen had
+# been dark. Removed — the sliding window alone already does the one job
+# that was actually needed.
+BACKLIGHT_SLEEP_SECONDS = 30
+BACKLIGHT_WAKE_GRACE = 0.3
+backlight_asleep = False
+backlight_timer = None
+backlight_wake_until = 0.0
+
+
+def cancel_backlight_sleep():
+    global backlight_timer
+    if backlight_timer is not None:
+        backlight_timer.cancel()
+        backlight_timer = None
+
+
+def sleep_backlight():
+    global backlight_asleep, backlight_timer
+    backlight_timer = None
+    backlight_asleep = True
+    disp.bl_DutyCycle(0)
+    log_event("backlight_sleep", level=level, show=selected_show)
+
+
+def arm_backlight_sleep():
+    global backlight_timer
+    cancel_backlight_sleep()
+    backlight_timer = threading.Timer(BACKLIGHT_SLEEP_SECONDS, sleep_backlight)
+    backlight_timer.daemon = True
+    backlight_timer.start()
+
+
+def wake_backlight():
+    """Wakes the backlight and re-renders whatever is currently, actually
+    true — not a stale snapshot from whenever it fell asleep (Matt
+    2026-09-19). mirror.py's should_push gate is what keeps the physical
+    SPI push off while asleep; this is only responsible for the
+    backlight duty cycle, the timer, and one more thing:
+
+    gpiozero's RotaryEncoder updates browse_enc.steps on every raw
+    electrical pulse, from inside the library itself, regardless of
+    whether wake_or()'s swallow logic ever calls the real action. So a
+    swallowed wake gesture still silently moves the dial position even
+    though play_track() correctly never fired — found live: waking by
+    turning the dial while a track played visually "advanced" the
+    tracks view to a different track, while the audio (correctly)
+    never changed, because draw_tracks_view() trusts browse_enc.steps
+    to say what's playing. Fix: resync it to the real playing track
+    before rendering, freshly computed from current_track_index (not a
+    snapshot), so it's correct even if something changed via remote
+    control while asleep."""
+    global backlight_asleep, backlight_wake_until
+    backlight_asleep = False
+    backlight_wake_until = time.time() + BACKLIGHT_WAKE_GRACE
+    if level == LEVEL_TRACKS:
+        browse_enc.steps = current_track_index
+    disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+    render()
+    arm_backlight_sleep()
+    log_event("backlight_wake", level=level, show=selected_show)
+
+
+def wake_or(action):
+    """Every real input handler routes through here instead of being
+    wired to its action directly — see station_browser.py's wake_or()
+    for the full reasoning. No held/released special-casing needed here
+    the way station_browser.py's Back button needed — this app's
+    back_btn is a plain when_pressed, no hold-to-exit gesture wired."""
+    global backlight_wake_until, current_input_source
+    if backlight_asleep:
+        wake_backlight()
+    elif time.time() < backlight_wake_until:
+        backlight_wake_until = time.time() + BACKLIGHT_WAKE_GRACE
+    else:
+        current_input_source = "physical"
+        action()
+        current_input_source = "system"
+        arm_backlight_sleep()
+
+
 def watch_track(proc, idx):
     """Waits for the process to exit and — if it's still the current one
     and wasn't superseded by a manual skip — advances to the next track.
@@ -1139,7 +1274,7 @@ def play_track(idx):
         # (the title's marquee resets itself automatically — draw_marquee_line's
         # per-key state machine notices the text changed and starts a fresh hold)
         track_start_time = time.time()  # wall-clock elapsed, not mpg123-reported — no pause feature to desync it
-        print(f"Playing track {idx + 1} of {len(current_tracks)}: {current_tracks[idx]['title']}")
+        log_event("track_change", track=idx + 1, of=len(current_tracks), title=current_tracks[idx]["title"], show=selected_show)
         current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
         threading.Thread(target=watch_track, args=(current_proc, idx), daemon=True).start()
     ensure_progress_timer_running()
@@ -1263,7 +1398,7 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
         else:
             draw.text((PAD, 90), line1, font=font_np_giant, fill=GOLD)
             draw.text((PAD, 150), line2, font=font_meta, fill=DIM)
-        disp.ShowImage(canvas.rotate(90, expand=True))
+        show(canvas)
 
     if overlay_timer is not None:
         overlay_timer.cancel()
@@ -1351,7 +1486,7 @@ def set_volume(new_volume):
     global volume
     volume = max(VOLUME_FLOOR, min(100, new_volume))
     subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
-    print(f"Volume: {volume}%")
+    log_event("volume_change", volume=volume)
     show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
@@ -1381,10 +1516,10 @@ def toggle_mute():
         pre_mute_volume = volume
         volume = 0
         subprocess.run(["amixer", "sset", "Speaker", "0%"], capture_output=True)
-        print("Muted")
+        log_event("mute_change", muted=True)
         show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, 0, muted=True))
     else:
-        print("Unmuted")
+        log_event("mute_change", muted=False)
         set_volume(pre_mute_volume)
 
 
@@ -1495,11 +1630,14 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(404, {"error": "not found"})
 
     def do_POST(self):
+        global current_input_source
         action = self.ACTIONS.get(self.path)
         if action is None:
             self._send_json(404, {"error": "not found"})
             return
+        current_input_source = "remote"
         action()
+        current_input_source = "system"
         self._send_json(200, control_state())
 
     def do_OPTIONS(self):
@@ -1518,12 +1656,13 @@ def start_control_server():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-browse_enc.when_rotated = on_rotate
-browse_btn.when_pressed = on_browse_pressed
-back_btn.when_pressed = on_back_pressed
-vol_enc.when_rotated_clockwise = volume_up
-vol_enc.when_rotated_counter_clockwise = volume_down
-vol_btn.when_pressed = on_vol_button_pressed
+browse_enc.when_rotated = lambda: wake_or(on_rotate)
+browse_btn.when_pressed = lambda: wake_or(on_browse_pressed)
+back_btn.when_pressed = lambda: wake_or(on_back_pressed)
+vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
+vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
+vol_btn.when_pressed = lambda: wake_or(on_vol_button_pressed)
+arm_backlight_sleep()
 
 start_control_server()
 set_volume(volume)

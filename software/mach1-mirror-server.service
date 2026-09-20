@@ -4,10 +4,15 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Port 80 (was 8000, changed 2026-09-19 so the mirror URL needs no port
+# number) requires /usr/bin/python3 to have cap_net_bind_service — one-time
+# setup: sudo setcap 'cap_net_bind_service=+ep' /usr/bin/python3.13 (or
+# whatever `readlink -f /usr/bin/python3` resolves to). Without it this
+# unit fails to bind and exits immediately.
 Type=simple
 User=rcd_admin
 WorkingDirectory=/home/rcd_admin
-ExecStart=/usr/bin/python3 -m http.server 8000
+ExecStart=/usr/bin/python3 -m http.server 80
 # No auto-restart for now, by design — if it crashes, it crashes once and
 # stays stopped, rather than looping. Revisit once a few real boots have
 # proven it stable.
