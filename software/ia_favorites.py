@@ -16,6 +16,7 @@ import sys
 import os
 import re
 import json
+import math
 import time
 import datetime
 import urllib.request
@@ -273,6 +274,67 @@ def draw_progress_bar(draw, box_top, box_h, frac, remaining_label):
     inset = 8
     draw.text((bar_right - inset - label_w, box_top + (box_h - label_h) / 2),
               remaining_label, font=label_font, fill=DIM)
+
+
+TAPE_HUB_R = 18  # was 9 — Matt, 2026-09-24: "the hub sizes are too small clearly"
+TAPE_MAX_R = 46
+TAPE_SPINDLE_R = 10       # the smaller, whiter inner circle the teeth ring
+TAPE_TOOTH_COUNT = 3
+TAPE_TOOTH_LEN = 5        # how far a tooth pokes past the spindle, must stay inside TAPE_HUB_R
+TAPE_TOOTH_WIDTH = 3
+TAPE_SPIN_DEG_PER_SEC = 6  # slow — one full turn/minute; only the spindle+teeth spin, not the hub disc
+
+
+def draw_tape_reels(draw, cx_left, cx_right, cy, frac):
+    """Reel-to-reel homage (Matt, 2026-09-24): show progress through the
+    WHOLE show — not the current track's own position, that's what the
+    bottom slider is for — as tape migrating from a left supply reel to a
+    right take-up reel. frac = completed-tracks / total, so both circles
+    only actually change size once per track boundary (current_track_index
+    ticking over), even though this draws on every progress-bar redraw —
+    same value in, same pixels out, no real flicker cost either way.
+
+    Physically-plausible sizing: a constant hub radius (TAPE_HUB_R, the
+    spindle, always visible even on an "empty" reel) plus a tape-covered
+    outer radius whose *area* (not radius) scales with that reel's share
+    of the total tape — area, not radius, is what's conserved as tape
+    winds from one reel to the other. Drawn low-alpha and BEFORE the text
+    lines so title/date text stays fully readable on top, same trick as
+    station_browser.py's dim().
+
+    Sprocket detail (2026-09-24, per Matt's real-cassette reference photo):
+    a smaller, brighter spindle circle sits inside the static hub disc,
+    with TAPE_TOOTH_COUNT small radial teeth — this inner assembly slowly
+    spins counter-clockwise, tied to wall-clock time (so it only visibly
+    turns while draw_tracks_view is actually being called, i.e. while
+    something's playing — same once-a-second tick as everything else
+    here). The outer hub disc itself stays static, only the spindle+teeth
+    rotate, matching a real cassette's drive-pin sprocket spinning inside
+    an otherwise-still reel hub."""
+    outer_color = dim(DIM, 0.20)  # 0.14 -> 0.24 -> 0.20 — Matt, 2026-09-24: "reduce opacity ... slightly"
+    # Hub (the ring) now takes the spindle's old darker tone; the spindle
+    # itself (the part that actually spins) goes nearly invisible against
+    # BG — Matt, 2026-09-24: "almost the same black as the background,
+    # maybe 5-10% difference," "turn the original hub into the current
+    # color of the inner circle." Teeth inherit spindle_color below, so
+    # they go just as subtle.
+    hub_color = dim(DIM, 0.30)
+    spindle_color = dim(WHITE, 0.08)  # near-invisible but not flush with BG — the flush version made the teeth disappear too, rolled back 2026-09-24
+    # Negative rate: with screen y pointing down, an *increasing* angle in
+    # the cos/sin formula below reads as clockwise on screen — so counting
+    # down is what actually looks counter-clockwise. Confirmed by rendering
+    # consecutive frames and checking tooth motion, not just derived.
+    spin_angle = -(time.time() * TAPE_SPIN_DEG_PER_SEC) % 360
+    for cx, side_frac in ((cx_left, 1 - frac), (cx_right, frac)):
+        r = math.sqrt(TAPE_HUB_R ** 2 + side_frac * (TAPE_MAX_R ** 2 - TAPE_HUB_R ** 2))
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=outer_color)
+        draw.ellipse([cx - TAPE_HUB_R, cy - TAPE_HUB_R, cx + TAPE_HUB_R, cy + TAPE_HUB_R], fill=hub_color)
+        draw.ellipse([cx - TAPE_SPINDLE_R, cy - TAPE_SPINDLE_R, cx + TAPE_SPINDLE_R, cy + TAPE_SPINDLE_R], fill=spindle_color)
+        for i in range(TAPE_TOOTH_COUNT):
+            a = math.radians(spin_angle + i * (360 / TAPE_TOOTH_COUNT))
+            x0, y0 = cx + TAPE_SPINDLE_R * math.cos(a), cy + TAPE_SPINDLE_R * math.sin(a)
+            x1, y1 = cx + (TAPE_SPINDLE_R + TAPE_TOOTH_LEN) * math.cos(a), cy + (TAPE_SPINDLE_R + TAPE_TOOTH_LEN) * math.sin(a)
+            draw.line([(x0, y0), (x1, y1)], fill=spindle_color, width=TAPE_TOOTH_WIDTH)
 
 
 def draw_frame_border(draw):
@@ -813,7 +875,7 @@ def draw_list():
                 draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
                 font = get_font(23, weight=600)
                 text_y = row_y + (row_h - line_height(font)) / 2
-                draw_marquee_line(canvas, draw, label, font, text_y, BG, PAD, inner_w, bg=GOLD, key="list_row")
+                draw_marquee_line(canvas, draw, label, font, text_y, BG, PAD, inner_w, key="list_row")
             else:
                 text_y = row_y + (row_h - line_height(font_item)) / 2
                 label = truncate_to_width(draw, label, font_item, inner_w)
@@ -942,11 +1004,15 @@ def draw_context_row(canvas, draw, fragments, y, font, color, box_left, box_widt
             offset = 0
 
     ensure_context_ticker_running()
-    text_img = Image.new("RGB", (text_w, h), BG)
-    ImageDraw.Draw(text_img).text((0, 0), text, font=font, fill=color)
-    window = Image.new("RGB", (box_width, h), BG)
+    # RGBA/transparent + mask-paste, same fix and same reason as
+    # draw_marquee_line above — this row redraws on every tick regardless
+    # of hold/slide phase, so its old opaque-BG window was the main thing
+    # actually erasing the tape reels behind it.
+    text_img = Image.new("RGBA", (text_w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(text_img).text((0, 0), text, font=font, fill=(*color, 255))
+    window = Image.new("RGBA", (box_width, h), (0, 0, 0, 0))
     window.paste(text_img, (-int(offset), 0))  # PIL clips automatically past either edge
-    canvas.paste(window, (box_left, int(y)))
+    canvas.paste(window, (box_left, int(y)), window)
 
 
 def ensure_progress_timer_running():
@@ -965,19 +1031,24 @@ _marquee_state = {}  # key -> {"text", "phase", "phase_start"} — per-line hold
                       # four lines on Now Playing or a rapidly-changing list row don't stomp on each other
 
 
-def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, bg=BG, key="default"):
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, key="default"):
     """Long lines scroll instead of shrinking — shrinking to fit makes
     text illegibly small; this keeps it readable at a fixed size and lets
-    it loop across the width instead. Renders the text onto its own strip
-    plus one blank gap, then pastes a scrolling box_width-wide window of
-    it, wrapping the window across the strip's loop point for a seamless
-    repeat instead of a jump. `bg` must match whatever's actually behind
-    this line — defaults to the app background, but the highlighted list
-    row draws this over a gold fill instead, and needs that passed in or
-    the scroll strip's own padding shows as a wrong-colored patch. `key`
-    identifies which line this is (e.g. "artist", "list_row") so each
-    line's hold/scroll state is tracked independently. Two phases per
-    key: hold (static, MARQUEE_HOLD_SECONDS) and scroll (moving at
+    it loop across the width instead. Renders the text onto its own
+    transparent strip plus one blank gap, then pastes a scrolling
+    box_width-wide window of it, wrapping the window across the strip's
+    loop point for a seamless repeat instead of a jump. The strip/window
+    are RGBA with a fully transparent fill and only the glyphs opaque,
+    composited onto the canvas via its own alpha as the paste mask — so
+    this only ever touches the actual text pixels, leaving whatever's
+    already on canvas (a gold highlight rect, the tape reels) showing
+    through everywhere else. (Was an opaque flat-color strip with a `bg`
+    param the caller had to match to whatever was behind the line — real
+    bug, Matt 2026-09-24: "the background on the scroll rows are covering
+    them up," caught once the tape reels needed to show through here.)
+    `key` identifies which line this is (e.g. "artist", "list_row") so
+    each line's hold/scroll state is tracked independently. Two phases
+    per key: hold (static, MARQUEE_HOLD_SECONDS) and scroll (moving at
     MARQUEE_SPEED until one full pass completes, then back to hold) —
     not a continuous loop, so it reads as "read, then a glance of motion,
     then read again" rather than constant movement."""
@@ -1010,15 +1081,15 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, b
             state["phase_start"] = now
             offset = 0
 
-    strip = Image.new("RGB", (period, h), bg)
-    ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=color)
-    window = Image.new("RGB", (box_width, h), bg)
+    strip = Image.new("RGBA", (period, h), (0, 0, 0, 0))
+    ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=(*color, 255))
+    window = Image.new("RGBA", (box_width, h), (0, 0, 0, 0))
     part1 = strip.crop((offset, 0, min(offset + box_width, period), h))
     window.paste(part1, (0, 0))
     if part1.width < box_width:
         part2 = strip.crop((0, 0, box_width - part1.width, h))
         window.paste(part2, (part1.width, 0))
-    canvas.paste(window, (box_left, int(y)))
+    canvas.paste(window, (box_left, int(y)), window)
 
 
 
@@ -1119,6 +1190,30 @@ def draw_tracks_view():
         # ---- pass 2: the real drawing, every y shifted by y_offset ----
         breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
         draw_breadcrumb(draw, breadcrumb_segments, y_offset=y_offset)
+
+        # Tape reels drawn behind the title/date-venue rows, before any text
+        # so the text stays fully legible on top — pure arithmetic re-walk
+        # of `lines`' row positions (no drawing), same reason pass 1 above
+        # doesn't call the real draw functions twice.
+        _y = DIVIDER_Y + 8 + y_offset
+        _row_top = {}
+        _row_bottom = {}
+        for key, _text, font, _color in lines:
+            _row_top[key] = _y
+            _row_bottom[key] = _y + line_height(font)
+            _y += line_height(font) + gap
+        # Centered on the artist/title row boundary (+12px down — sat too
+        # close to that boundary, Matt 2026-09-24: "a little high, give it
+        # more margin at the top"), cx's symmetric about the card's
+        # horizontal center rather than independently-tuned PAD offsets —
+        # the old PAD+65 / SCREEN_W-PAD-85 pair wasn't actually symmetric
+        # (73px vs 53px from center), which read as uneven edge margins.
+        reel_cy = (_row_bottom["artist"] + _row_top["title"]) / 2 + 12
+        reel_half_span = 63
+        reel_cx_left = SCREEN_W / 2 - reel_half_span
+        reel_cx_right = SCREEN_W / 2 + reel_half_span
+        reel_frac = idx / len(current_tracks)
+        draw_tape_reels(draw, reel_cx_left, reel_cx_right, reel_cy, reel_frac)
 
         y = DIVIDER_Y + 8 + y_offset
         for key, text, font, color in lines:
