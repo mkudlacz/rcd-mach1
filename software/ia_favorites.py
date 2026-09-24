@@ -686,20 +686,27 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
 # "Favorites" used to be this list's one label pointing at the Artists
 # hierarchy — Matt, 2026-09-24: that's not what it actually is, rename it
 # to "All Artists", give "Favorites" to the real on-device-starred list,
-# and add "Discover" and "Shuffle" alongside both. Order is Matt's own
-# call, 2026-09-24 — Discover leads since it's the most-used entry point
-# once it exists; "Queue" is a planned future fifth item, not built yet.
-TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle", "Favorites"]
+# and add "Discover" and "Shuffle All" alongside both. Order is Matt's
+# own call, 2026-09-24 — Discover leads since it's the most-used entry
+# point once it exists; "Queue" is a planned future fifth item, not built
+# yet. "Shuffle" -> "Shuffle All" same day, to read clearly distinct from
+# Favorites' own local Shuffle sentinel (which shuffles just the starred
+# shows, not everything).
+TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle All", "Favorites"]
 
 
 def now_playing_label():
-    """'Now Playing: <track> · <show row>' — reuses show_row_label() for
-    "the show list item as presented throughout the app" (Matt,
-    2026-09-24) with the current track title prepended. Middle dot, not
-    bullet — his own correction, same convention as the rest of this
-    pass."""
-    track_title = current_tracks[current_track_index]["title"] if current_tracks else ""
-    return f"Now Playing: {track_title} · {show_row_label(selected_show)}"
+    """'Now Playing: Artist · Mon Day Year · Venue' — deliberately NOT the
+    full show_row_label() (no track title, no play count): Matt, 2026-09-24,
+    "the song titles are just too long and not useful really given how
+    quickly the thing puts the backlight to sleep." Venue skipped if
+    SHOW_VENUES has nothing for this show, same as show_row_label()."""
+    d = selected_show
+    parts = [artist_of(d), format_date_list(d.get("date"))]
+    venue = SHOW_VENUES.get(d["identifier"])
+    if venue:
+        parts.append(venue)
+    return "Now Playing: " + " · ".join(parts)
 
 
 def treetop_items():
@@ -1087,17 +1094,20 @@ def show_row_label(d):
     """Unified list-row format for a show, wherever one appears in a list
     (Shows-under-one-artist, Favorites, any Discover list) — replaces the
     old separate show_label()/flat_list_row_label() split. Matt,
-    2026-09-24, carrying over Pocket Protest's Now Playing list-row
-    style: "[heart if favorited] | Artist | MON DAY YEAR | VENUE |
-    [Play count]" — venue is skipped rather than left as a blank pipe
-    segment on the (rare) show SHOW_VENUES has nothing for."""
+    2026-09-24: "[heart if favorited] Artist · MON DAY YEAR · VENUE ·
+    [Play count]" — middle dot, not pipe, per the cross-app list-view
+    convention (2026-09-24, updated same day: originally scoped to
+    "flowing descriptive" text only, Matt then extended it to all list
+    views including this one). Venue is skipped rather than left as a
+    blank dangling separator on the (rare) show SHOW_VENUES has nothing
+    for."""
     heart = "♥ " if is_starred(d["identifier"]) else ""
     parts = [artist_of(d), format_date_list(d.get("date"))]
     venue = SHOW_VENUES.get(d["identifier"])
     if venue:
         parts.append(venue)
     parts.append(f"{(d.get('downloads') or 0):,} plays")
-    return heart + " | ".join(parts)
+    return heart + " · ".join(parts)
 
 
 def draw_list():
@@ -1177,19 +1187,34 @@ def draw_list():
             else:
                 label = items[i]
 
+            is_now_playing_row = level == LEVEL_TREETOP and items[i] == "Now Playing"
             if is_sel:
                 draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
                 font = get_font(23, weight=600)
                 text_y = row_y + (row_h - line_height(font)) / 2
                 draw_marquee_line(canvas, draw, label, font, text_y, BG, PAD, inner_w, key="list_row")
+            elif is_now_playing_row:
+                # Set off from other rows at rest even when not the
+                # selected one — bold gold text on the standard grey band,
+                # rather than the dim-gold fill from the previous pass
+                # (Matt, 2026-09-24: "I don't like the change... roll
+                # that back"). Always marquees, not just when selected,
+                # with a near-zero hold so it starts moving almost
+                # immediately — the backlight sleeps quickly, per Matt,
+                # so there's no time to spare on the usual 4s pause.
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=NOW_PLAYING_BAND)
+                font = get_font(19, weight=700)
+                text_y = row_y + (row_h - line_height(font)) / 2
+                draw_marquee_line(canvas, draw, label, font, text_y, GOLD, PAD, inner_w,
+                                   key="list_row_now_playing", hold_seconds=NOW_PLAYING_ROW_HOLD_SECONDS)
             else:
                 text_y = row_y + (row_h - line_height(font_item)) / 2
                 label = truncate_to_width(draw, label, font_item, inner_w)
                 draw.text((PAD, text_y), label, font=font_item, fill=DIM)
 
-        # No more "Playing: X" here (Matt, 2026-09-24) — that information
-        # now lives only in the treetop's own "Now Playing" row.
-        draw.text((PAD, 214), "press to select", font=font_meta, fill=FAINT)
+        # No more "press to select" / "Playing: X" footer at all here
+        # (Matt, 2026-09-24: "get rid of all of the 'press to select'
+        # notifications... in all apps") — the row below draws nothing.
 
         show(canvas)
 
@@ -1333,11 +1358,13 @@ MARQUEE_HOLD_SECONDS = 4.0  # how long a line sits still — both before its fir
                              # time it loops back to the start, so a fast-cycling screen doesn't feel
                              # "too hyper" with text constantly in motion (Matt 2026-09-13)
 MARQUEE_SPEED = 24  # px/second — slower than an earlier version (~50px/s), same complaint
+NOW_PLAYING_ROW_HOLD_SECONDS = 0.3  # near-immediate — Matt, 2026-09-24: "should begin scrolling
+                                      # almost immediately to orient the user" (the backlight sleeps fast)
 _marquee_state = {}  # key -> {"text", "phase", "phase_start"} — per-line hold<->scroll state machine, so
                       # four lines on Now Playing or a rapidly-changing list row don't stomp on each other
 
 
-def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, key="default"):
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, key="default", hold_seconds=MARQUEE_HOLD_SECONDS):
     """Long lines scroll instead of shrinking — shrinking to fit makes
     text illegibly small; this keeps it readable at a fixed size and lets
     it loop across the width instead. Renders the text onto its own
@@ -1377,7 +1404,7 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, k
 
     if state["phase"] == "hold":
         offset = 0
-        if now - state["phase_start"] >= MARQUEE_HOLD_SECONDS:
+        if now - state["phase_start"] >= hold_seconds:
             state["phase"] = "scroll"
             state["phase_start"] = now
     else:
@@ -1502,7 +1529,7 @@ def draw_tracks_view():
         if queue_label is not None:
             breadcrumb_segments = [queue_label, f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_shuffle:
-            breadcrumb_segments = ["Shuffle", f"{idx + 1} of {len(current_tracks)}"]
+            breadcrumb_segments = ["Shuffle All", f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_flat_list == "new":
             breadcrumb_segments = [FLAT_LISTS["new"][0], mmddyy(active_new_date), f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_flat_list is not None:
@@ -1877,7 +1904,7 @@ def on_browse_pressed():
             # started (2026-09-24).
             revert_to_now_playing()
             return
-        if choice == "Shuffle":
+        if choice == "Shuffle All":
             # Picks-and-plays ONE show in one step — no intermediate list
             # screen, no queue, per Matt: "pics a show from All Artists
             # and starts playing it." Distinct from Favorites' own local
@@ -1985,7 +2012,7 @@ def on_back_pressed():
         # list of their own to return to — straight to the treetop.
         if came_from_shuffle or queue_label is not None:
             level = LEVEL_TREETOP
-            browse_enc.steps = TREETOP_ITEMS.index("Shuffle" if came_from_shuffle else "All Artists")
+            browse_enc.steps = TREETOP_ITEMS.index("Shuffle All" if came_from_shuffle else "All Artists")
             draw_list()
             arm_idle_revert()
             return
