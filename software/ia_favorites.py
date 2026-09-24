@@ -150,6 +150,32 @@ def new_to_archive_shows():
     return sorted((d for d in dated if d["addeddate"][:10] >= cutoff), key=lambda d: d["addeddate"], reverse=True)
 
 
+def mmddyy(date_key):
+    """'2026-06-14' -> '06/14/26' — Matt, 2026-09-24, for the New-to-the-
+    Archive date submenu and its breadcrumb."""
+    try:
+        d = datetime.date.fromisoformat(date_key)
+        return d.strftime("%m/%d/%y")
+    except Exception:
+        return date_key
+
+
+def new_to_archive_dates():
+    """Distinct addeddate values (YYYY-MM-DD) within the New window, most
+    recent first — new_to_archive_shows() is already sorted that way, so
+    this just de-dupes in place rather than re-sorting."""
+    seen = []
+    for d in new_to_archive_shows():
+        key = d["addeddate"][:10]
+        if key not in seen:
+            seen.append(key)
+    return seen
+
+
+def new_to_archive_shows_for_date(date_key):
+    return [d for d in new_to_archive_shows() if d["addeddate"][:10] == date_key]
+
+
 def based_on_favs_shows():
     """More shows by artists you've already starred, excluding the
     starred shows themselves — the only "recommendation" signal available
@@ -162,25 +188,28 @@ def based_on_favs_shows():
     return sorted(result, key=lambda d: d.get("date") or "")
 
 
-# key -> (menu label, list-builder). Order here is the Discover menu's
-# order; "today" is prepended conditionally by discover_menu_kinds() below
-# (per Matt, 2026-09-24: suppress it entirely on days with nothing, rather
-# than show an empty "(empty)" screen for what would usually be a 0-1 item
-# list on this curated set's real date spread).
+# key -> (menu label, list-builder). "today" is inserted conditionally by
+# discover_menu_kinds() below (per Matt, 2026-09-24: suppress it entirely
+# on days with nothing, rather than show an empty "(empty)" screen for
+# what would usually be a 0-1 item list on this curated set's real date
+# spread) — its position in *this* dict doesn't matter, only the order
+# discover_menu_kinds() returns.
 FLAT_LISTS = {
     "starred": ("Favorites", starred_shows),
     "today": ("Today in the Archive", today_in_archive_shows),
     "popular": ("Popular in the Archive", popular_shows),
     "new": ("New to the Archive", new_to_archive_shows),
-    "based_on_favs": ("Based on your Favs", based_on_favs_shows),
+    "based_on_favs": ("Based on Your Favs", based_on_favs_shows),
 }
 
 
 def discover_menu_kinds():
-    kinds = []
+    """Order is Matt's own call, 2026-09-24: Based on Your Favs, Today (if
+    any), Popular, New."""
+    kinds = ["based_on_favs"]
     if today_in_archive_shows():
         kinds.append("today")
-    kinds += ["popular", "new", "based_on_favs"]
+    kinds += ["popular", "new"]
     return kinds
 
 
@@ -634,6 +663,21 @@ for name in ARTIST_NAMES:
 print(f"Loaded {len(ARTIST_NAMES)} artists, {sum(len(v) for v in artists.values())} shows "
       f"({missing} favorited IDs not found in the collection index).")
 
+
+def artist_letters():
+    """Distinct leading letters across ARTIST_NAMES, A-Z order — a name
+    starting with anything else (a digit, punctuation) buckets under '#',
+    though nothing in the real curated set actually needs it today."""
+    def letter_of(name):
+        return name[0].upper() if name[0].isalpha() else "#"
+    return sorted({letter_of(n) for n in ARTIST_NAMES})
+
+
+def artists_for_letter(letter):
+    def letter_of(name):
+        return name[0].upper() if name[0].isalpha() else "#"
+    return [n for n in ARTIST_NAMES if letter_of(n) == letter]
+
 LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
                      # station_browser.py's / Pocket Protest's own top-level
                      # "BROWSE" menu convention (see their MODES/TREETOP_ITEMS
@@ -650,10 +694,13 @@ LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
 LEVEL_TRACKS = 3
-LEVEL_DISCOVER_MENU = 4  # Today/Popular/New/Based-on-your-Favs, added 2026-09-24
-LEVEL_FLAT_LIST = 5      # whichever FLAT_LISTS entry is active (Favorites or a Discover kind)
+LEVEL_DISCOVER_MENU = 4    # Based on Your Favs/Today/Popular/New, added 2026-09-24
+LEVEL_FLAT_LIST = 5        # whichever FLAT_LISTS entry is active (Favorites or a Discover kind)
+LEVEL_ARTIST_LETTERS = 6   # A/B/C/... index in front of All Artists, added 2026-09-24
+LEVEL_NEW_DATES = 7        # date-added submenu in front of New to the Archive, added 2026-09-24
 # Where Back from LEVEL_FLAT_LIST returns to — Favorites hangs directly off
-# the treetop, the four Discover kinds hang off the Discover menu.
+# the treetop, the four Discover kinds hang off the Discover menu. "new" is
+# handled as a special case (-> LEVEL_NEW_DATES) before this is consulted.
 FLAT_LIST_PARENT = {
     "starred": LEVEL_TREETOP,
     "today": LEVEL_DISCOVER_MENU,
@@ -663,15 +710,27 @@ FLAT_LIST_PARENT = {
 }
 level = LEVEL_TREETOP
 active_flat_list = None  # key into FLAT_LISTS, set whenever level == LEVEL_FLAT_LIST
+active_artist_letter = None  # set whenever level == LEVEL_ARTISTS, via LEVEL_ARTIST_LETTERS
+active_new_date = None       # set whenever active_flat_list == "new", the YYYY-MM-DD chosen
 # Which FLAT_LISTS key (or None) a LEVEL_TRACKS session was entered from —
 # so Back from Now Playing returns to the right flat list instead of
 # always assuming the nested Artist/Year/Shows path.
 came_from_flat_list = None
-# Shuffle has no list screen of its own to return to (it picks-and-plays
-# in one step, per Matt: "pics a show from All Artists and starts playing
-# it" — not a shuffled queue) — checked before came_from_flat_list so Back
-# goes straight to the treetop instead.
+# Shuffle (the treetop item) has no list screen of its own to return to
+# (it picks-and-plays in one step, per Matt: "pics a show from All
+# Artists and starts playing it") — checked before came_from_flat_list so
+# Back goes straight to the treetop instead.
 came_from_shuffle = False
+# A real multi-show queue, added 2026-09-24 for "Play All"/local Shuffle
+# (Favorites' own shuffle-everything, distinct from the treetop Shuffle
+# above) — the remaining shows to auto-advance through once the current
+# one's last track ends; see watch_track(). queue_label drives the
+# breadcrumb ("Play All | N of M") while a queue is active. Both cleared
+# by any *manual* show selection — only Play All/Shuffle set them.
+active_queue = []
+queue_label = None
+PLAY_ALL_SENTINEL = {"_sentinel": "play_all"}  # synthetic first row, same idiom as station_browser.py's
+SHUFFLE_SENTINEL = {"_sentinel": "shuffle"}    # synthetic second row, Favorites list only
 selected_artist = None
 selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
@@ -735,14 +794,26 @@ def current_list():
         return TREETOP_ITEMS
     if level == LEVEL_DISCOVER_MENU:
         return discover_menu_kinds()
+    if level == LEVEL_ARTIST_LETTERS:
+        return artist_letters()
     if level == LEVEL_ARTISTS:
-        return ARTIST_NAMES
+        return artists_for_letter(active_artist_letter) if active_artist_letter else ARTIST_NAMES
     if level == LEVEL_YEARS:
-        return artist_years(selected_artist)
+        years = artist_years(selected_artist)
+        return ([PLAY_ALL_SENTINEL] + years) if len(years) > 1 else years
     if level == LEVEL_SHOWS:
-        return shows_for_year(selected_artist, selected_year)
+        shows = shows_for_year(selected_artist, selected_year)
+        return ([PLAY_ALL_SENTINEL] + shows) if len(shows) > 1 else shows
+    if level == LEVEL_NEW_DATES:
+        return new_to_archive_dates()
     if level == LEVEL_FLAT_LIST:
-        return FLAT_LISTS[active_flat_list][1]()
+        if active_flat_list == "new":
+            items = new_to_archive_shows_for_date(active_new_date)
+        else:
+            items = FLAT_LISTS[active_flat_list][1]()
+        if active_flat_list == "starred" and len(items) > 1:
+            items = [PLAY_ALL_SENTINEL, SHUFFLE_SENTINEL] + items
+        return items
     return current_tracks
 
 
@@ -1031,10 +1102,14 @@ def draw_list():
             title = "BROWSE"  # matches station_browser.py's / Pocket Protest's own treetop title
         elif level == LEVEL_DISCOVER_MENU:
             title = "DISCOVER"
-        elif level == LEVEL_ARTISTS:
+        elif level == LEVEL_ARTIST_LETTERS:
             title = "ALL ARTISTS"
+        elif level == LEVEL_ARTISTS:
+            title = active_artist_letter or "ALL ARTISTS"
         elif level == LEVEL_YEARS:
             title = selected_artist.upper()
+        elif level == LEVEL_NEW_DATES:
+            title = FLAT_LISTS["new"][0].upper()
         elif level == LEVEL_FLAT_LIST:
             title = FLAT_LISTS[active_flat_list][0].upper()
         else:
@@ -1065,10 +1140,16 @@ def draw_list():
         for row, i in enumerate(rows):
             is_sel = (i == idx)
             row_y = list_top + row * row_h
-            if level in (LEVEL_SHOWS, LEVEL_FLAT_LIST):
+            if items[i] is PLAY_ALL_SENTINEL:
+                label = "▶  Play All"
+            elif items[i] is SHUFFLE_SENTINEL:
+                label = "↻  Shuffle"
+            elif level in (LEVEL_SHOWS, LEVEL_FLAT_LIST):
                 label = show_row_label(items[i])
             elif level == LEVEL_DISCOVER_MENU:
                 label = FLAT_LISTS[items[i]][0]
+            elif level == LEVEL_NEW_DATES:
+                label = mmddyy(items[i])
             else:
                 label = items[i]
 
@@ -1298,7 +1379,7 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, k
 def day_context_fragments(date_key):
     """Play count (from IA's own stats, same bulk index fetch that
     already builds the collection index — no extra network cost), then
-    weather as one combined line (temp • condition • Sunset at time),
+    weather as one combined line (temp · condition · Sunset at time),
     then history as its own separate one — draw_context_row's hold/slide
     animation provides the pacing between them, so no blank frames are
     needed here. Built fresh every draw rather than fixed per-show, since
@@ -1313,7 +1394,7 @@ def day_context_fragments(date_key):
     ensure_day_weather_fresh(date_key)
     weather = _day_weather_cache.get(date_key)
     if weather:
-        fragments.append(f"{weather['temp']} • {weather['condition']} • Sunset at {weather['sunset']}")
+        fragments.append(f"{weather['temp']} · {weather['condition']} · Sunset at {weather['sunset']}")
     history = chicago_history_for(date_key)
     if history:
         fragments.append(history)
@@ -1325,7 +1406,7 @@ def draw_tracks_view():
     / song title / date+venue combined / cycling weather-history fragment),
     a divider, then a short progress bar — same design as pocket_protest.py's
     (GOLD fill, remaining time inside, no separate marker). Date and venue
-    share one line as "Fri, Sep 30, 1994 • Double Door" (2026-09-23,
+    share one line as "Fri, Sep 30, 1994 · Double Door" (2026-09-23,
     dropping the neighborhood suffix that used to ride with venue) — fewer
     rows reads less crowded than splitting them, per Matt. The whole block
     (breadcrumb through the bottom of the bar) is centered vertically
@@ -1355,7 +1436,7 @@ def draw_tracks_view():
 
         date_str = format_date_pretty(d.get("date"))
         venue_str = current_venue or ""
-        date_venue_line = f"{date_str} • {venue_str}" if (date_str and venue_str) else (date_str or venue_str)
+        date_venue_line = f"{date_str} · {venue_str}" if (date_str and venue_str) else (date_str or venue_str)
 
         lines = [
             ("artist", artist, get_font(38, weight=800), GOLD),
@@ -1389,12 +1470,17 @@ def draw_tracks_view():
         y_offset = max(0, desired_top - BREADCRUMB_Y)
 
         # ---- pass 2: the real drawing, every y shifted by y_offset ----
-        # Any single-level Browse entry (Favorites, a Discover kind, or
-        # Shuffle — Artists doesn't count, it's Artist/Year/Shows, three
-        # levels deep) gets "[label] | N of M" instead of the year (Matt,
-        # 2026-09-24).
-        if came_from_shuffle:
+        # Any single-level Browse entry (Favorites, a Discover kind,
+        # Shuffle, or an active Play All/Shuffle queue — Artists doesn't
+        # count, it's Letter/Artist/Year/Shows) gets "[label] | N of M"
+        # instead of the year (Matt, 2026-09-24). "New to the Archive"
+        # gets a third segment, the chosen date.
+        if queue_label is not None:
+            breadcrumb_segments = [queue_label, f"{idx + 1} of {len(current_tracks)}"]
+        elif came_from_shuffle:
             breadcrumb_segments = ["Shuffle", f"{idx + 1} of {len(current_tracks)}"]
+        elif came_from_flat_list == "new":
+            breadcrumb_segments = [FLAT_LISTS["new"][0], mmddyy(active_new_date), f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_flat_list is not None:
             breadcrumb_segments = [FLAT_LISTS[came_from_flat_list][0], f"{idx + 1} of {len(current_tracks)}"]
         else:
@@ -1636,7 +1722,16 @@ def watch_track(proc, idx):
     Matt's report: each track played twice before moving on, all the way
     to the end. play_track() already serializes its own critical section
     under this same lock; this check needed to join that serialization,
-    not just race alongside it."""
+    not just race alongside it.
+
+    Extended 2026-09-24 for Play All/Shuffle: when a show's *last* track
+    ends and a queue is active (active_queue non-empty — set by
+    start_queue()), pop the next show and hand off to play_show() instead
+    of just stopping. active_queue.pop(0) is a mutation, not a rebind, so
+    it's safe from inside this same locked section without a `global`
+    declaration — and computing it here (not after releasing the lock)
+    keeps it in the same serialized check as should_advance, for the same
+    reason that check itself has to be lock-protected."""
     proc.wait()
     if shutting_down:
         return  # app is on its way out — don't spawn a new process behind its back
@@ -1644,8 +1739,13 @@ def watch_track(proc, idx):
         if current_proc is not proc:
             return  # superseded by a manual skip or a new show — not this watcher's call anymore
         should_advance = idx + 1 < len(current_tracks)
-    if should_advance and not shutting_down:
+        next_queued_show = active_queue.pop(0) if not should_advance and active_queue else None
+    if shutting_down:
+        return
+    if should_advance:
         play_track(idx + 1)
+    elif next_queued_show is not None:
+        play_show(next_queued_show)
 
 
 def play_track(idx):
@@ -1723,22 +1823,38 @@ def on_rotate():
         arm_idle_revert()
 
 
+def start_queue(shows, label):
+    """Common entry point for every "Play All"/Shuffle sentinel — shows is
+    the full ordered (or already-shuffled) list to play through; the
+    first show starts immediately, the rest become active_queue for
+    watch_track() to auto-advance into once each show's last track ends."""
+    global active_queue, queue_label, came_from_flat_list, came_from_shuffle
+    came_from_flat_list = None
+    came_from_shuffle = False
+    queue_label = label
+    active_queue = list(shows[1:])
+    play_show(shows[0])
+
+
 def on_browse_pressed():
-    global level, selected_artist, selected_year, active_flat_list, came_from_flat_list, came_from_shuffle
+    global level, selected_artist, selected_year, active_flat_list, active_artist_letter
+    global active_new_date, came_from_flat_list, came_from_shuffle, active_queue, queue_label
     if level == LEVEL_TREETOP:
         choice = TREETOP_ITEMS[current_index()]
         if choice == "Shuffle":
-            # Picks-and-plays in one step — no intermediate list screen,
-            # per Matt: "pics a show from All Artists and starts playing
-            # it." Pool is every curated show across every artist, same
-            # as Favorites/Discover draw from.
+            # Picks-and-plays ONE show in one step — no intermediate list
+            # screen, no queue, per Matt: "pics a show from All Artists
+            # and starts playing it." Distinct from Favorites' own local
+            # Shuffle sentinel below, which DOES queue through everything.
+            active_queue = []
+            queue_label = None
             came_from_shuffle = True
             came_from_flat_list = None
             all_shows = [d for shows in artists.values() for d in shows]
             play_show(random.choice(all_shows))
             return
         if choice == "All Artists":
-            level = LEVEL_ARTISTS
+            level = LEVEL_ARTIST_LETTERS
         elif choice == "Discover":
             level = LEVEL_DISCOVER_MENU
         else:  # "Favorites"
@@ -1748,31 +1864,69 @@ def on_browse_pressed():
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_DISCOVER_MENU:
-        active_flat_list = discover_menu_kinds()[current_index()]
+        choice = discover_menu_kinds()[current_index()]
+        if choice == "new":
+            level = LEVEL_NEW_DATES
+        else:
+            active_flat_list = choice
+            level = LEVEL_FLAT_LIST
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_NEW_DATES:
+        active_new_date = new_to_archive_dates()[current_index()]
+        active_flat_list = "new"
         level = LEVEL_FLAT_LIST
         browse_enc.steps = 0
         draw_list()
         arm_idle_revert()
+    elif level == LEVEL_ARTIST_LETTERS:
+        active_artist_letter = artist_letters()[current_index()]
+        level = LEVEL_ARTISTS
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
     elif level == LEVEL_ARTISTS:
-        selected_artist = ARTIST_NAMES[current_index()]
+        selected_artist = current_list()[current_index()]
         level = LEVEL_YEARS
         browse_enc.steps = 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_YEARS:
-        selected_year = artist_years(selected_artist)[current_index()]
+        choice = current_list()[current_index()]
+        if choice is PLAY_ALL_SENTINEL:
+            start_queue(list(artists[selected_artist]), "Play All")  # already date-sorted ascending
+            return
+        selected_year = choice
         level = LEVEL_SHOWS
         browse_enc.steps = 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
+        choice = current_list()[current_index()]
+        if choice is PLAY_ALL_SENTINEL:
+            start_queue(shows_for_year(selected_artist, selected_year), "Play All")
+            return
         came_from_flat_list = None
         came_from_shuffle = False
-        play_show(shows_for_year(selected_artist, selected_year)[current_index()])
+        active_queue = []
+        queue_label = None
+        play_show(choice)
     elif level == LEVEL_FLAT_LIST:
+        choice = current_list()[current_index()]
+        if choice is PLAY_ALL_SENTINEL:
+            start_queue(starred_shows(), "Play All")
+            return
+        if choice is SHUFFLE_SENTINEL:
+            shuffled = starred_shows()
+            random.shuffle(shuffled)
+            start_queue(shuffled, "Shuffle")
+            return
         came_from_flat_list = active_flat_list
         came_from_shuffle = False
-        play_show(FLAT_LISTS[active_flat_list][1]()[current_index()])
+        active_queue = []
+        queue_label = None
+        play_show(choice)
     elif level == LEVEL_TRACKS:
         # Favorite-toggle the currently playing show — same gesture and
         # meaning as Pocket Protest's own Browse-while-playing (Matt,
@@ -1791,30 +1945,46 @@ def on_back_pressed():
         # to always assume Shows, which was wrong once Favorites became a
         # second way to reach LEVEL_TRACKS (2026-09-24), then wrong again
         # once Discover's four flat lists became more ways still. Shuffle
-        # has no list of its own — straight to the treetop.
-        if came_from_shuffle:
+        # (treetop) and any active Play All/Shuffle queue have no single
+        # list of their own to return to — straight to the treetop.
+        if came_from_shuffle or queue_label is not None:
             level = LEVEL_TREETOP
-            browse_enc.steps = TREETOP_ITEMS.index("Shuffle")
+            browse_enc.steps = TREETOP_ITEMS.index("Shuffle" if came_from_shuffle else "All Artists")
             draw_list()
             arm_idle_revert()
             return
         if came_from_flat_list is not None:
             level = LEVEL_FLAT_LIST
-            shows = FLAT_LISTS[came_from_flat_list][1]()
         else:
             level = LEVEL_SHOWS
-            shows = shows_for_year(selected_artist, selected_year)
+        # current_list() here (not a hand-rebuilt raw list) so the index
+        # lands correctly against whatever's actually DISPLAYED — Shows and
+        # the starred flat list both get a Play All (and Shuffle) sentinel
+        # prepended when there's more than one real item, which would
+        # throw a raw list's index off by one or two.
+        shows = current_list()
         browse_enc.steps = shows.index(selected_show) if selected_show in shows else 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_FLAT_LIST:
-        parent = FLAT_LIST_PARENT[active_flat_list]
-        level = parent
-        if parent == LEVEL_TREETOP:
-            browse_enc.steps = TREETOP_ITEMS.index("Favorites")
+        if active_flat_list == "new":
+            level = LEVEL_NEW_DATES
+            dates = new_to_archive_dates()
+            browse_enc.steps = dates.index(active_new_date) if active_new_date in dates else 0
         else:
-            kinds = discover_menu_kinds()
-            browse_enc.steps = kinds.index(active_flat_list) if active_flat_list in kinds else 0
+            parent = FLAT_LIST_PARENT[active_flat_list]
+            level = parent
+            if parent == LEVEL_TREETOP:
+                browse_enc.steps = TREETOP_ITEMS.index("Favorites")
+            else:
+                kinds = discover_menu_kinds()
+                browse_enc.steps = kinds.index(active_flat_list) if active_flat_list in kinds else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_NEW_DATES:
+        level = LEVEL_DISCOVER_MENU
+        kinds = discover_menu_kinds()
+        browse_enc.steps = kinds.index("new") if "new" in kinds else 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_DISCOVER_MENU:
@@ -1826,7 +1996,7 @@ def on_back_pressed():
         prev_year = selected_year
         level = LEVEL_YEARS
         selected_year = None
-        years = artist_years(selected_artist)
+        years = current_list()  # via current_list(), not a raw list — see the LEVEL_TRACKS branch above
         browse_enc.steps = years.index(prev_year) if prev_year in years else 0
         draw_list()
         arm_idle_revert()
@@ -1834,10 +2004,17 @@ def on_back_pressed():
         prev_artist = selected_artist
         level = LEVEL_ARTISTS
         selected_artist = None
-        browse_enc.steps = ARTIST_NAMES.index(prev_artist) if prev_artist in ARTIST_NAMES else 0
+        names = artists_for_letter(active_artist_letter) if active_artist_letter else ARTIST_NAMES
+        browse_enc.steps = names.index(prev_artist) if prev_artist in names else 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_ARTISTS:
+        level = LEVEL_ARTIST_LETTERS
+        letters = artist_letters()
+        browse_enc.steps = letters.index(active_artist_letter) if active_artist_letter in letters else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_ARTIST_LETTERS:
         level = LEVEL_TREETOP
         browse_enc.steps = TREETOP_ITEMS.index("All Artists")
         draw_list()
@@ -2060,9 +2237,15 @@ def current_label():
     if not items or level == LEVEL_TRACKS:
         return None
     item = items[current_index()]
+    if item is PLAY_ALL_SENTINEL:
+        return "Play All"
+    if item is SHUFFLE_SENTINEL:
+        return "Shuffle"
     if level == LEVEL_DISCOVER_MENU:
         return FLAT_LISTS[item][0]
-    if level in (LEVEL_TREETOP, LEVEL_ARTISTS, LEVEL_YEARS):
+    if level == LEVEL_NEW_DATES:
+        return mmddyy(item)
+    if level in (LEVEL_TREETOP, LEVEL_ARTIST_LETTERS, LEVEL_ARTISTS, LEVEL_YEARS):
         return item
     return item.get("date", "") or item.get("title", "")
 
@@ -2074,7 +2257,12 @@ def control_state():
         if isinstance(artist, list):
             artist = artist[0]
         now_playing = artist
-    level_names = {LEVEL_TREETOP: "treetop", LEVEL_DISCOVER_MENU: "discover_menu", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_FLAT_LIST: "flat_list", LEVEL_TRACKS: "tracks"}
+    level_names = {
+        LEVEL_TREETOP: "treetop", LEVEL_DISCOVER_MENU: "discover_menu",
+        LEVEL_ARTIST_LETTERS: "artist_letters", LEVEL_ARTISTS: "artists",
+        LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_NEW_DATES: "new_dates",
+        LEVEL_FLAT_LIST: "flat_list", LEVEL_TRACKS: "tracks",
+    }
     return {
         "level": level_names[level],
         "highlighted": current_label(),
