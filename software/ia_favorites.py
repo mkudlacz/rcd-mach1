@@ -1283,7 +1283,15 @@ def draw_tracks_view():
         y_offset = max(0, desired_top - BREADCRUMB_Y)
 
         # ---- pass 2: the real drawing, every y shifted by y_offset ----
-        breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
+        # Any single-level Browse list (today just Favorites — Artists
+        # doesn't count, it's Artist/Year/Shows, three levels deep) gets
+        # "[Treetop label] | N of M" instead of the year — a future flat
+        # list (e.g. a Popular/New tier off Discover) should follow the
+        # same rule (Matt, 2026-09-24).
+        if came_from_starred:
+            breadcrumb_segments = ["Favorites", f"{idx + 1} of {len(current_tracks)}"]
+        else:
+            breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
         draw_breadcrumb(draw, breadcrumb_segments, y_offset=y_offset)
 
         # Favorite heart, right-justified in the breadcrumb row — same
