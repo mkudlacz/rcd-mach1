@@ -632,6 +632,18 @@ detail_station = None
 
 TREETOP_ITEMS = ["Presets", "Discover", "All Stations", "Starred"]
 
+
+def treetop_items():
+    """TREETOP_ITEMS plus a trailing "Now Playing" row, only while a
+    stream is actually up (current_proc is not None — matches
+    ia_favorites.py's identical check) — Matt, 2026-09-24, same feature
+    across all three apps. This app never had a "Playing: X" footer to
+    retire (its idle-revert already bounces back to the Now Playing card
+    on its own), so there's nothing else to remove here."""
+    if current_proc is not None and playing_call is not None:
+        return TREETOP_ITEMS + ["Now Playing"]
+    return TREETOP_ITEMS
+
 # Discover: Near Me (needs a home location — see HOME_LOCATION below) plus
 # two tag-based facets. Genre deliberately left out (Matt 2026-09-13:
 # thinner, more overlapping data than Type/Region). Values and the tags
@@ -883,7 +895,7 @@ def station_row_label(s):
     """Call + freq + city/state, star if starred — the row label shared
     by All Stations and every Discover list (they're both just MODE_BROWSE
     with different underlying items, see active_browse_list)."""
-    label = f"{s['call']} {s['freq']} • {s['city_state']}"
+    label = f"{s['call']} {s['freq']} · {s['city_state']}"  # middle dot, not bullet — cross-app convention set 2026-09-24, see ia_favorites.py
     return label + " ★" if s["call"] in favorite_calls else label
 
 
@@ -1018,6 +1030,12 @@ def draw_reorder_view():
 
 
 def treetop_label(item):
+    if item == "Now Playing":
+        # Reuses station_row_label() — "the station list item as
+        # presented throughout the app" (Matt, 2026-09-24) — rather than
+        # a bespoke format.
+        station = STATIONS_BY_CALL.get(playing_call)
+        return f"Now Playing: {station_row_label(station)}" if station else "Now Playing"
     if item == "Presets":
         return f"Presets ({len(PRESET_STATIONS)})"
     if item == "All Stations":
@@ -1061,7 +1079,8 @@ def render():
     if mode == MODE_NOW_PLAYING:
         draw_card()
     elif mode == MODE_TREETOP:
-        draw_menu_list("BROWSE", TREETOP_ITEMS, browse_enc.steps % len(TREETOP_ITEMS), treetop_label)
+        items = treetop_items()
+        draw_menu_list("BROWSE", items, browse_enc.steps % len(items), treetop_label)
     elif mode == MODE_BROWSE:
         title, _ = active_browse_list
         items = current_station_list()
@@ -1729,8 +1748,15 @@ def enter_presets():
 
 
 def enter_from_treetop():
-    choice = TREETOP_ITEMS[browse_enc.steps % len(TREETOP_ITEMS)]
-    if choice == "All Stations":
+    items = treetop_items()
+    choice = items[browse_enc.steps % len(items)]
+    if choice == "Now Playing":
+        # Reuses revert_to_now_playing() — already derives Back's real
+        # destination fresh from playing_list_kind/ref/playing_call, so
+        # nothing extra needed here (Matt, 2026-09-24, same idea as the
+        # identical addition in ia_favorites.py).
+        revert_to_now_playing()
+    elif choice == "All Stations":
         enter_browse()
     elif choice == "Discover":
         enter_discover()
