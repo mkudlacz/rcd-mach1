@@ -492,12 +492,21 @@ def truncate_to_width(draw, text, font, max_width):
     return text + "…"
 
 
-BACKLIGHT_ON_DUTY = 50
+BACKLIGHT_ON_DUTY = 70  # bumped from 50, Matt 2026-09-20 — auto-sleep after idle frees up
+                         # real battery headroom to spend on brightness while actually on
 
 disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+# Must exist before mirror.wrap() below — its should_push lambda reads this
+# by name, and show() can fire during module-level startup (e.g. an early
+# loading/progress draw) well before this file's backlight-sleep section
+# further down would otherwise define it. Real crash hit in ia_favorites.py
+# from this exact ordering, 2026-09-20 — fixed here preemptively too.
+backlight_asleep = False
+backlight_timer = None
+backlight_wake_until = 0.0
 import mirror
 disp = mirror.wrap(disp, should_push=lambda: not backlight_asleep)
 
@@ -521,7 +530,9 @@ browse_btn = Button(12, bounce_time=0.1)
 # drives the long-press-to-exit-to-launcher gesture below — this is
 # actually the same idea the old paused launcher.py's 5s hold-to-exit
 # gesture was going for, just a shorter, snappier hold.
-back_btn = Button(17, bounce_time=0.15, hold_time=0.6)
+back_btn = Button(24, bounce_time=0.15, hold_time=0.6)  # moved from GPIO17 to a dedicated
+                                                         # encoder's SW terminal, Matt 2026-09-20
+                                                         # — GND+SW only, no CLK/DT wired
 
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_btn = Button(26, bounce_time=0.15)
@@ -568,8 +579,8 @@ shutting_down = False
 # still playing — the "two streams at once" bug. Serializing here means the
 # second call always waits for the first's old stream to actually die first.
 playback_lock = threading.Lock()
-volume = 75
-pre_mute_volume = 75
+volume = 50  # logical scale default — same real loudness as the old raw-75 default
+pre_mute_volume = 50
 muted = False
 overlay_timer = None
 revert_timer = None
@@ -1134,9 +1145,8 @@ BACKLIGHT_SLEEP_SECONDS = 30
 # actually needed (don't let the wake gesture itself navigate); waking
 # now just re-renders whatever is currently, actually true.
 BACKLIGHT_WAKE_GRACE = 0.3
-backlight_asleep = False
-backlight_timer = None
-backlight_wake_until = 0.0
+# backlight_asleep/backlight_timer/backlight_wake_until moved up near the
+# mirror.wrap() call (see there) — must exist before any show() call.
 
 
 def cancel_backlight_sleep():
@@ -1871,7 +1881,18 @@ def _on_back_released():
     arm_backlight_sleep()
 
 
-VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
+# Volume range remap, Matt 2026-09-20/21 (third ask, landing it properly this
+# time): the bottom half of the hardware's own 0-100 range is inaudible, so
+# it's hidden from the user entirely rather than just floored. `volume`
+# everywhere in this file (display, /state, logs) is a LOGICAL 0-100 value
+# that only maps onto the hardware's usable upper half — logical 0 = raw 50,
+# logical 100 = raw 100. Only _raw_volume_percent() converts to the real
+# amixer percentage, at the last possible moment. This is why the overlay
+# bar needed no separate visual fix: once it reads the logical value instead
+# of the raw one, it already only ever shows the usable range.
+def _raw_volume_percent(logical):
+    return round(50 + logical / 2)
+
 
 VOLUME_PANEL_GREY = (128, 128, 128)  # "50% grey" — a literal mid-grey badge
 VOLUME_BAR_TRACK = (90, 90, 90)
@@ -1939,22 +1960,26 @@ def draw_volume_panel(draw, vol, muted=False):
 
 def set_volume(new_volume):
     global volume
-    volume = max(VOLUME_FLOOR, min(100, new_volume))
-    subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
+    volume = max(0, min(100, new_volume))  # logical scale — see _raw_volume_percent()
+    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(volume)}%"], capture_output=True)
     log_event("volume_change", volume=volume)
     show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
+
+
+VOLUME_STEP = 2.5  # half the old step (5) — Matt 2026-09-20/21, deliberately separate
+                    # from the range remap above: more turns to cover the same range
 
 
 def volume_up():
     global muted
     muted = False
-    set_volume(volume + 5)
+    set_volume(volume + VOLUME_STEP)
 
 
 def volume_down():
     global muted
     muted = False
-    set_volume(volume - 5)
+    set_volume(volume - VOLUME_STEP)
 
 
 def toggle_mute():

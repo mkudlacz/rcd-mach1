@@ -5,8 +5,9 @@ artists, press drills into that artist's years, press again into that
 year's shows, press again starts playing that show one track at a time.
 Once a show is playing, turning Browse skips directly to the next/previous
 track (no press needed) and the screen shows "Track N of M" instead of a
-cycling animation. A separate dedicated Back button (the WM8960 HAT's spare
-GPIO17 pin) backs out a level — Tracks to Shows to Years to Artists.
+cycling animation. A separate dedicated Back button (its own encoder's SW
+terminal, GPIO24 — moved off the WM8960 HAT's spare GPIO17 pin, 2026-09-20)
+backs out a level — Tracks to Shows to Years to Artists.
 Volume's mute is disabled for now since that encoder's VCC still isn't
 wired (noisy without it). Real artist/venue/artwork pulled live from IA's
 own metadata API — nothing here is invented. Not the real app — a bring-up
@@ -206,6 +207,73 @@ SCREEN_W = 320  # landscape card width — 2" panel (240x320 native portrait), w
 PAD = 22
 BORDER_INSET = 8
 
+# Breadcrumb — ported from station_browser.py verbatim (same PAD, same
+# constants), added to Now Playing 2026-09-23 per Matt. Carries "N of M"
+# off the progress bar (that label moves here once the bar itself is
+# replaced with pocket_protest.py's design, which has no text on the bar).
+BREADCRUMB_Y = PAD
+NAV_LEFT_PAD = PAD + 8
+DIVIDER_Y = BREADCRUMB_Y + 17
+BREADCRUMB_ALPHA = 0.7
+font_banner = None  # set lazily — get_font()/inter() isn't defined yet at this point in the file
+
+
+def dim(color, alpha):
+    """Blend `color` toward BG at `alpha` opacity — ported verbatim from
+    station_browser.py's dim(), same reason: PIL draws flat RGB, no real
+    alpha, so a dimmed color is just precomputed as a mix with BG."""
+    return tuple(int(c * alpha + bg * (1 - alpha)) for c, bg in zip(color, BG))
+
+
+def draw_breadcrumb(draw, segments, y_offset=0):
+    """Ported from station_browser.py's draw_now_playing_breadcrumb: every
+    segment but the last in dimmed grey, the last in dimmed gold. y_offset
+    shifts the whole row — Now Playing centers its whole block vertically
+    inside the frame (2026-09-23), 0 for every other caller."""
+    global font_banner
+    if font_banner is None:
+        font_banner = get_font(12, weight=700)
+    breadcrumb_y = BREADCRUMB_Y + y_offset
+    divider_y = DIVIDER_Y + y_offset
+    cx = NAV_LEFT_PAD
+    for i, seg in enumerate(segments):
+        if not seg:
+            continue
+        is_last = i == len(segments) - 1
+        fill = dim(GOLD, BREADCRUMB_ALPHA) if is_last else dim(DIM, BREADCRUMB_ALPHA)
+        draw.text((cx, breadcrumb_y), seg, font=font_banner, fill=fill)
+        cx += draw.textlength(seg, font=font_banner)
+        if not is_last:
+            draw.text((cx, breadcrumb_y), "  |  ", font=font_banner, fill=dim((60, 60, 60), BREADCRUMB_ALPHA))
+            cx += draw.textlength("  |  ", font=font_banner)
+    draw.line([(PAD, divider_y), (SCREEN_W - PAD, divider_y)], fill=BORDER_COLOR, width=1)
+
+
+def format_clock(seconds):
+    seconds = max(0, int(seconds or 0))
+    m, s = divmod(seconds, 60)
+    return f"{m}:{s:02d}"
+
+
+def draw_progress_bar(draw, box_top, box_h, frac, remaining_label):
+    """Same design as pocket_protest.py's draw_progress_bar (render.py) —
+    GOLD fill over NOW_PLAYING_BAND grey, no separate playhead marker, time
+    remaining as grey text right-justified inside the bar. Ported 2026-09-23
+    per Matt: "replaces the current progress bar with the same design"."""
+    bar_left, bar_right = PAD, SCREEN_W - PAD
+    bar_bottom = box_top + box_h
+    draw.rounded_rectangle([(bar_left, box_top), (bar_right, bar_bottom)], radius=box_h // 2, fill=NOW_PLAYING_BAND)
+    fill_right = bar_left + frac * (bar_right - bar_left)
+    if frac > 0:
+        draw.rounded_rectangle([(bar_left, box_top), (fill_right, bar_bottom)], radius=box_h // 2, fill=GOLD)
+
+    label_font = get_font(11, weight=600)
+    label_w = draw.textlength(remaining_label, font=label_font)
+    label_h = line_height(label_font)
+    inset = 8
+    draw.text((bar_right - inset - label_w, box_top + (box_h - label_h) / 2),
+              remaining_label, font=label_font, fill=DIM)
+
 
 def draw_frame_border(draw):
     draw.rounded_rectangle(
@@ -296,12 +364,20 @@ def format_date_short(date_str):
     except Exception:
         return (date_str or "")[:10]
 
-BACKLIGHT_ON_DUTY = 50
+BACKLIGHT_ON_DUTY = 70  # bumped from 50, Matt 2026-09-20 — auto-sleep after idle frees up
+                         # real battery headroom to spend on brightness while actually on
 
 disp = LCD_2inch.LCD_2inch()
 disp.Init()
 disp.clear()
 disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+# Must exist before mirror.wrap() below — its should_push lambda reads this
+# by name, and show() can fire as early as build_venue_cache()'s progress
+# bar during startup, well before the rest of this file's backlight-sleep
+# section (further down) would otherwise define it.
+backlight_asleep = False
+backlight_timer = None
+backlight_wake_until = 0.0
 import mirror
 disp = mirror.wrap(disp, should_push=lambda: not backlight_asleep)
 
@@ -412,14 +488,16 @@ browse_btn = Button(12, bounce_time=0.1)
 
 # WM8960 HAT's spare "Custom buttons" pin (GPIO17 / physical pin 11) — a real
 # dedicated Back button, not a timing hack on Browse's own click anymore.
-back_btn = Button(17, bounce_time=0.15)
+back_btn = Button(24, bounce_time=0.15)  # moved from GPIO17 to a dedicated encoder's
+                                          # SW terminal, Matt 2026-09-20 — GND+SW only,
+                                          # no CLK/DT wired (rotation unused for Back)
 
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_btn = Button(26, bounce_time=0.15)
 
-volume = 75
+volume = 50  # logical scale default — same real loudness as the old raw-75 default
 muted = False
-pre_mute_volume = 75
+pre_mute_volume = 50
 overlay_active = False
 overlay_timer = None
 
@@ -971,20 +1049,21 @@ def day_context_fragments(date_key):
 
 
 def draw_tracks_view():
-    """Left-justified stacked text (artist / song title / date / venue /
-    cycling weather-history fragment), a divider, then one progress box.
-    Neighborhood dropped from here 2026-09-13 ("for now", per Matt) —
-    date and venue split onto their own lines with the extra room that
-    freed, rather than one combined line. The Loading…/Playing Now status
-    line was dropped earlier the same day — the progress box staying at
-    zero fill already says "not playing yet" without its own text — and
-    that freed row carries the weather/history fragment (dim, not gold,
-    so it doesn't read as a status indicator) instead of a separate
-    footer strip. Every text line here scrolls instead of shrinking when
-    it doesn't fit (see draw_marquee_line) rather than shrink-to-fit, so
-    nothing here gets illegibly small; each line holds still before it
-    scrolls so a fast-changing screen stays readable. Turning the Browse
-    encoder skips tracks directly."""
+    """Breadcrumb (year | N of M), then left-justified stacked text (artist
+    / song title / date+venue combined / cycling weather-history fragment),
+    a divider, then a short progress bar — same design as pocket_protest.py's
+    (GOLD fill, remaining time inside, no separate marker). Date and venue
+    share one line as "Fri, Sep 30, 1994 • Double Door" (2026-09-23,
+    dropping the neighborhood suffix that used to ride with venue) — fewer
+    rows reads less crowded than splitting them, per Matt. The whole block
+    (breadcrumb through the bottom of the bar) is centered vertically
+    inside the frame, same two-pass approach as pocket_protest.py's Now
+    Playing: measure the natural (unshifted) height first with pure
+    arithmetic, then one real drawing pass with a uniform y_offset — never
+    call draw_marquee_line/draw_context_row more than once, they have real
+    side effects (scroll-animation state, pixels already pasted) that would
+    double up in a "trial" pass. Turning the Browse encoder skips tracks
+    directly."""
     if shutting_down:
         return  # don't touch the display once module_exit() may already be tearing it down
     d = selected_show
@@ -1002,25 +1081,46 @@ def draw_tracks_view():
             artist = artist[0]
         inner_w = SCREEN_W - 2 * PAD
 
-        # Order per Matt 2026-09-13: artist, song title, date, venue,
-        # weather/history — left-justified, scrolling not shrinking.
-        # Artist gold, title white. Neighborhood back on the venue line
-        # (added, then dropped, then re-added same day) as "Venue |
-        # Neighborhood".
-        venue_line = current_venue or ""
-        if current_venue:
-            neighborhood = get_venue_neighborhood(current_venue)
-            if neighborhood:
-                venue_line = f"{current_venue} | {neighborhood}"
+        date_str = format_date_pretty(d.get("date"))
+        venue_str = current_venue or ""
+        date_venue_line = f"{date_str} • {venue_str}" if (date_str and venue_str) else (date_str or venue_str)
 
         lines = [
             ("artist", artist, get_font(38, weight=800), GOLD),
             ("title", current_tracks[idx]["title"], get_font(24, weight=600), WHITE),
-            ("date", format_date_pretty(d.get("date")), get_font(16, weight=500), DIM),
-            ("venue", venue_line, get_font(16, weight=500), DIM),
+            ("date_venue", date_venue_line, get_font(16, weight=500), DIM),
         ]
         gap = 4
-        y = PAD
+        context_font = get_font(14, weight=500)
+
+        # ---- pass 1: pure arithmetic, no drawing — measure the natural layout ----
+        y = DIVIDER_Y + 8
+        for _key, _text, font, _color in lines:
+            y += line_height(font) + gap
+        y += line_height(context_font) + gap
+        # No divider here (Matt, 2026-09-23: "do we need the line above the
+        # slider?") — one tightened gap instead of two paddings either side
+        # of a line that wasn't earning its keep.
+        box_top = y + 8
+        box_h = min(20, (232 - BORDER_INSET) - box_top)
+        natural_bottom = box_top + box_h
+
+        available_h = (240 - BORDER_INSET) - BORDER_INSET
+        # Content's true top edge is BREADCRUMB_Y, not BORDER_INSET — BREADCRUMB_Y
+        # already carries its own fixed gap from the frame edge (PAD, here),
+        # independent of centering. Measuring height from BORDER_INSET instead
+        # double-counts that gap as "content" and throws the two margins off
+        # by exactly that amount (real bug, caught live 2026-09-23: 26px top vs
+        # 12px bottom instead of matching).
+        content_height = natural_bottom - BREADCRUMB_Y
+        desired_top = BORDER_INSET + (available_h - content_height) / 2
+        y_offset = max(0, desired_top - BREADCRUMB_Y)
+
+        # ---- pass 2: the real drawing, every y shifted by y_offset ----
+        breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
+        draw_breadcrumb(draw, breadcrumb_segments, y_offset=y_offset)
+
+        y = DIVIDER_Y + 8 + y_offset
         for key, text, font, color in lines:
             if not text:
                 y += line_height(font) + gap
@@ -1028,47 +1128,18 @@ def draw_tracks_view():
             draw_marquee_line(canvas, draw, text, font, y, color, PAD, inner_w, key=key)
             y += line_height(font) + gap
 
-        context_font = get_font(14, weight=500)
         draw_context_row(canvas, draw, day_context_fragments(date_key), y, context_font, DIM, PAD, inner_w)
         y += line_height(context_font) + gap
 
-        divider_y = y + 2
-        draw.line([(PAD, divider_y), (SCREEN_W - PAD, divider_y)], fill=(45, 45, 45), width=1)
-
-        # Progress box caps at a comfortable height rather than stretching
-        # to fill whatever's left, but naturally shrinks below that cap
-        # once the text block above needs more room (e.g. date/venue split
-        # onto their own lines, Matt 2026-09-13) — the top block is where
-        # extra space actually earns its keep, not this box.
-        box_top = divider_y + 8
-        box_h = min(58, (232 - BORDER_INSET) - box_top)
-
-        # Progress box — the box itself is the time progress bar, grey
-        # wiping in over a black base as the track plays (Matt's steer
-        # 2026-09-13), "N of M" layered on top.
-        draw.rounded_rectangle(
-            [(PAD, box_top), (SCREEN_W - PAD, box_top + box_h)],
-            radius=8, outline=WIDGET_BORDER_COLOR, width=1,
-        )
-        inset = 3
-        bar_left, bar_right = PAD + inset, SCREEN_W - PAD - inset
-        bar_top, bar_bottom = box_top + inset, box_top + box_h - inset
-        draw.rectangle([(bar_left, bar_top), (bar_right, bar_bottom)], fill=(0, 0, 0))
+        box_top = y + 8
         duration = current_tracks[idx].get("duration")
+        frac = 0.0
+        elapsed = 0.0
         if duration and track_start_time is not None:
-            frac = max(0.0, min(1.0, (time.time() - track_start_time) / duration))
-            if frac > 0:
-                fill_right = bar_left + frac * (bar_right - bar_left)
-                draw.rectangle([(bar_left, bar_top), (fill_right, bar_bottom)], fill=NOW_PLAYING_BAND)
-
-        label = f"{idx + 1} of {len(current_tracks)}"
-        label_font = get_font(18, weight=700)
-        label_w = draw.textlength(label, font=label_font)
-        label_h = line_height(label_font)
-        draw.text(
-            (PAD + (inner_w - label_w) / 2, box_top + (box_h - label_h) / 2),
-            label, font=label_font, fill=ORANGE,
-        )
+            elapsed = time.time() - track_start_time
+            frac = max(0.0, min(1.0, elapsed / duration))
+        remaining = max(0, (duration or 0) - elapsed)
+        draw_progress_bar(draw, box_top, box_h, frac, format_clock(remaining))
 
         show(canvas)
 
@@ -1150,9 +1221,11 @@ def render():
 # that was actually needed.
 BACKLIGHT_SLEEP_SECONDS = 30
 BACKLIGHT_WAKE_GRACE = 0.3
-backlight_asleep = False
-backlight_timer = None
-backlight_wake_until = 0.0
+# backlight_asleep/backlight_timer/backlight_wake_until moved up near the
+# mirror.wrap() call (see there) — real crash, 2026-09-20: build_venue_cache()
+# calls show() during startup, well before module-level code reached this
+# point, and mirror.wrap()'s should_push lambda reads backlight_asleep by
+# name — NameError the first time a progress-bar draw fired during caching.
 
 
 def cancel_backlight_sleep():
@@ -1416,7 +1489,18 @@ def show_overlay(line1, line2, revert_after=1.5, draw_fn=None):
     overlay_timer.start()
 
 
-VOLUME_FLOOR = 50  # below this the speaker is inaudible — don't let the knob spin for nothing
+# Volume range remap, Matt 2026-09-20/21 (third ask, landing it properly this
+# time): the bottom half of the hardware's own 0-100 range is inaudible, so
+# it's hidden from the user entirely rather than just floored. `volume`
+# everywhere in this file (display, /state, logs) is a LOGICAL 0-100 value
+# that only maps onto the hardware's usable upper half — logical 0 = raw 50,
+# logical 100 = raw 100. Only _raw_volume_percent() converts to the real
+# amixer percentage, at the last possible moment. This is why the overlay
+# bar needed no separate visual fix: once it reads the logical value instead
+# of the raw one, it already only ever shows the usable range.
+def _raw_volume_percent(logical):
+    return round(50 + logical / 2)
+
 
 VOLUME_PANEL_GREY = (128, 128, 128)  # "50% grey" — a literal mid-grey badge
 VOLUME_BAR_TRACK = (90, 90, 90)
@@ -1484,27 +1568,34 @@ def draw_volume_panel(draw, vol, muted=False):
 
 def set_volume(new_volume):
     global volume
-    volume = max(VOLUME_FLOOR, min(100, new_volume))
-    subprocess.run(["amixer", "sset", "Speaker", f"{volume}%"], capture_output=True)
+    volume = max(0, min(100, new_volume))  # logical scale — see _raw_volume_percent()
+    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(volume)}%"], capture_output=True)
     log_event("volume_change", volume=volume)
     show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
+VOLUME_STEP = 2.5  # half the old step (5) — Matt 2026-09-20/21, deliberately separate
+                    # from the range remap above: more turns to cover the same range
+
+
 def volume_up():
-    set_volume(volume + 5)
+    set_volume(volume + VOLUME_STEP)
 
 
 def volume_down():
-    set_volume(volume - 5)
+    set_volume(volume - VOLUME_STEP)
 
 
 def toggle_mute():
-    """Only reachable via the remote control API — the physical Volume
-    encoder's click still isn't wired to this (see on_vol_button_pressed):
-    that encoder has no VCC connected, which makes its click too noisy/
-    unreliable to trust for something this disruptive. Remote HTTP calls
-    don't go through that noisy button at all, so muting from the mirror
-    page is safe even though the physical button isn't re-wired yet.
+    """Now wired to the physical Volume encoder's click too (2026-09-23,
+    matching station_browser.py's LotD design exactly, per Matt: "bring
+    over the mute function from LotD... and all of its design/logic") —
+    previously remote-only here on the theory that the encoder's click was
+    too noisy/unreliable without VCC to trust for something this
+    disruptive. station_browser.py wires the same physical gesture
+    directly and hasn't shown that problem in practice, so this follows
+    suit; if it turns out unreliable here too, that'll surface the same
+    way the Back-button/Stop-button issues did — through real use.
 
     Muted shows the volume panel with an empty bar (see
     draw_volume_panel); unmuted just calls set_volume() and shows the
@@ -1521,10 +1612,6 @@ def toggle_mute():
     else:
         log_event("mute_change", muted=False)
         set_volume(pre_mute_volume)
-
-
-def on_vol_button_pressed():
-    print("Mute disabled for now — Volume encoder VCC isn't wired yet (unreliable without it).")
 
 
 # Remote control, for the mirror viewer page — same trust-the-LAN, no-auth
@@ -1661,7 +1748,7 @@ browse_btn.when_pressed = lambda: wake_or(on_browse_pressed)
 back_btn.when_pressed = lambda: wake_or(on_back_pressed)
 vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
 vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
-vol_btn.when_pressed = lambda: wake_or(on_vol_button_pressed)
+vol_btn.when_pressed = lambda: wake_or(toggle_mute)
 arm_backlight_sleep()
 
 start_control_server()
@@ -1670,7 +1757,7 @@ set_volume(volume)
 # the first time draw_context_row() actually runs (ensure_context_ticker_running).
 
 draw_list()
-print("Turn to browse, press to select/play. Back button (GPIO17) backs out a level. "
+print("Turn to browse, press to select/play. Back button backs out a level. "
       "In a show, turning Browse skips tracks directly. Ctrl+C to quit.")
 
 try:

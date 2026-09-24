@@ -17,7 +17,17 @@
   }
   h1 { font-size: 1.3rem; margin: 0 0 4px; }
   h1 span { color: var(--gold); }
-  .sub { color: var(--ink-dim); font-size: .85rem; margin: 0 0 22px; max-width: 62ch; }
+  .sub { color: var(--ink-dim); font-size: .85rem; margin: 0 0 22px; max-width: 68ch; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .tab-btn {
+    font: inherit; font-size: .85rem; font-weight: 600;
+    background: none; color: var(--ink-dim); border: none; border-bottom: 2px solid transparent;
+    padding: 10px 4px; margin-bottom: -1px; cursor: pointer;
+  }
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn.active { color: var(--gold); border-bottom-color: var(--gold); }
+  .tab-panel[hidden] { display: none; }
 
   .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
   button, .filebtn {
@@ -30,11 +40,17 @@
   button.danger { background: transparent; color: var(--danger); border-color: var(--danger); padding: 6px 10px; }
   button.small { padding: 4px 8px; font-size: .75rem; }
   input[type="file"] { display: none; }
-  #status { color: var(--ink-dim); font-size: .82rem; margin-left: auto; }
-  #count { color: var(--gold); font-weight: 600; }
+  input[type="text"] {
+    font: inherit; font-size: .85rem; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line-strong); border-radius: 5px; padding: 8px 10px;
+  }
+  #presetsStatus, #browseStatus, #favStatus { color: var(--ink-dim); font-size: .82rem; margin-left: auto; }
+  .count { color: var(--gold); font-weight: 600; }
 
   .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
-  table { border-collapse: collapse; width: 100%; min-width: 1050px; }
+  table { border-collapse: collapse; width: 100%; }
+  #panel-presets table { min-width: 1050px; }
+  #panel-browse table { min-width: 1450px; }
   th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
   thead th {
     font-size: .68rem; letter-spacing: .06em; text-transform: uppercase;
@@ -49,9 +65,12 @@
   td.narrow input { width: 6.5em; }
   td.actions { white-space: nowrap; }
   td.actions button { margin-right: 3px; }
+  td input[type="checkbox"] { width: 18px; accent-color: var(--gold); }
+
+  .fav-call { font-weight: 600; width: 5em; white-space: nowrap; }
+  .fav-meta { color: var(--ink-dim); }
 
   .empty { color: var(--ink-dim); font-size: .9rem; padding: 40px 20px; text-align: center; }
-  .addrow { padding: 12px 8px; }
 
   footer { margin-top: 24px; color: var(--ink-dim); font-size: .78rem; }
 </style>
@@ -59,27 +78,78 @@
 <body>
 
 <h1>MACH 1 <span>· Stations Editor</span></h1>
-<p class="sub">Edits <code>stations.json</code>, the single source of truth <code>station_browser.py</code> loads Call/Freq/Org/City-State/URL/Timezone/Lat/Lon from. Load the current file, edit, download the replacement, then <code>scp</code> it back to the Pi as <code>stations.json</code>.</p>
+<p class="sub">Edits the three files the Left of the Dial tuner (<code>station_browser.py</code>) reads: the 15-station
+<b>Presets</b> lineup, the full <b>Browse</b> roster (mirrored from the Left of the Dial web app's own station
+database), and <b>Starred</b> — not its own station records, just which call signs (from either list) are
+starred. Load a tab's file, edit, download the replacement, <code>scp</code> it back to the Pi under the same
+filename.</p>
 
-<div class="toolbar">
-  <label class="filebtn">Load stations.json<input type="file" id="fileInput" accept="application/json"></label>
-  <button class="primary" id="downloadBtn">Download stations.json</button>
-  <button id="addBtn">+ Add Station</button>
-  <span id="status"><span id="count">0</span> stations</span>
+<div class="tabs">
+  <button class="tab-btn active" data-tab="presets">Presets</button>
+  <button class="tab-btn" data-tab="browse">Browse</button>
+  <button class="tab-btn" data-tab="favorites">Starred</button>
 </div>
 
-<div class="tablewrap">
-  <table>
-    <thead>
-      <tr>
-        <th>Call</th><th>Freq</th><th>Org</th><th>City, State</th><th>Stream URL</th>
-        <th>Timezone</th><th class="narrow">Lat</th><th class="narrow">Lon</th><th></th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-</div>
-<div class="empty" id="emptyMsg">No stations loaded — use "Load stations.json" above, or "+ Add Station" to start fresh.</div>
+<section class="tab-panel" id="panel-presets">
+  <div class="toolbar">
+    <label class="filebtn">Load stations.json<input type="file" id="presetsFileInput" accept="application/json"></label>
+    <button class="primary" id="presetsDownloadBtn">Download stations.json</button>
+    <button id="presetsAddBtn">+ Add Station</button>
+    <input type="text" id="presetsFilter" placeholder="Filter by call, org, or city…">
+    <span id="presetsStatus"><span class="count" id="presetsCount">0</span> stations</span>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Call</th><th>Freq</th><th>Org</th><th>City, State</th><th>Stream URL</th>
+          <th>Timezone</th><th class="narrow">Lat</th><th class="narrow">Lon</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="presetsRows"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="presetsEmpty">No stations loaded — use "Load stations.json" above, or "+ Add Station" to start fresh.</div>
+  <footer>Fields serialize in this order: call, freq, org, city_state, url, timezone, lat, lon — one station per line, to keep git diffs readable. Timezone/lat/lon are hand-set here so the tuner never has to geocode a preset — Browse-only stations get geocoded lazily on the device instead (see <code>station_geo_cache.json</code>, not edited here).</footer>
+</section>
+
+<section class="tab-panel" id="panel-browse" hidden>
+  <div class="toolbar">
+    <label class="filebtn">Load stations_all.json<input type="file" id="browseFileInput" accept="application/json"></label>
+    <button class="primary" id="browseDownloadBtn">Download stations_all.json</button>
+    <button id="browseAddBtn">+ Add Station</button>
+    <input type="text" id="browseFilter" placeholder="Filter by call, org, or city…">
+    <span id="browseStatus"><span class="count" id="browseCount">0</span> stations</span>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Call</th><th>Freq</th><th>Org</th><th>City, State</th><th>Stream URL</th>
+          <th>Genre</th><th>Tags</th><th>Site</th><th>Donate</th><th>RSS</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="browseRows"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="browseEmpty">No stations loaded — use "Load stations_all.json" above, or "+ Add Station" to start fresh.</div>
+  <footer>Tags is a comma-separated list (drives the web app's filter chips — not currently used by the tuner itself, kept for round-tripping). Site/Donate/RSS are optional and omitted from the download when left blank, matching how the source list mirrored from the web app already looks.</footer>
+</section>
+
+<section class="tab-panel" id="panel-favorites" hidden>
+  <div class="toolbar">
+    <input type="text" id="favFilter" placeholder="Filter by call, org, or city…">
+    <button class="primary" id="favDownloadBtn">Download favorites.json</button>
+    <span id="favStatus"><span class="count" id="favCount">0</span> starred of <span id="favTotal">0</span></span>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <tbody id="favRows"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="favEmpty">Load or edit Presets/Browse first — Starred checks stations from both lists.</div>
+  <footer>Not a separate station record — just which call signs are starred. The universe checked against here is Presets ∪ Browse (Presets' own fields win on overlap), so switch to those tabs first if a station is missing from this list.</footer>
+</section>
 
 <datalist id="tzList">
   <option value="America/Los_Angeles">
@@ -91,119 +161,251 @@
   <option value="Pacific/Honolulu">
 </datalist>
 
-<footer>Fields serialize in this order: call, freq, org, city_state, url, timezone, lat, lon — one station per line, to keep git diffs readable.</footer>
-
 <script>
-const FIELDS = ["call", "freq", "org", "city_state", "url", "timezone", "lat", "lon"];
-let stations = [];
-
-const rowsEl = document.getElementById("rows");
-const emptyMsg = document.getElementById("emptyMsg");
-const countEl = document.getElementById("count");
-
-function render() {
-  rowsEl.innerHTML = "";
-  emptyMsg.style.display = stations.length ? "none" : "block";
-  countEl.textContent = stations.length;
-  stations.forEach((s, i) => rowsEl.appendChild(buildRow(s, i)));
-}
-
-function buildRow(s, i) {
-  const tr = document.createElement("tr");
-
-  const cell = (field, type, narrow) => {
-    const td = document.createElement("td");
-    if (narrow) td.className = "narrow";
-    const inp = document.createElement("input");
-    inp.type = type || "text";
-    if (type === "number") inp.step = "any";
-    inp.value = s[field] ?? "";
-    inp.addEventListener("input", () => { s[field] = inp.value; });
-    if (field === "call") inp.addEventListener("blur", () => {
-      s.call = inp.value.trim().toUpperCase(); inp.value = s.call;
-    });
-    if (field === "timezone") inp.setAttribute("list", "tzList");
-    td.appendChild(inp);
-    return td;
-  };
-
-  tr.appendChild(cell("call"));
-  tr.appendChild(cell("freq"));
-  tr.appendChild(cell("org"));
-  tr.appendChild(cell("city_state"));
-  tr.appendChild(cell("url", "url"));
-  tr.appendChild(cell("timezone"));
-  tr.appendChild(cell("lat", "number", true));
-  tr.appendChild(cell("lon", "number", true));
-
-  const actions = document.createElement("td");
-  actions.className = "actions";
-  const mkBtn = (label, title, fn) => {
-    const b = document.createElement("button");
-    b.className = "small"; b.textContent = label; b.title = title;
-    b.addEventListener("click", fn);
-    return b;
-  };
-  actions.appendChild(mkBtn("↑", "Move up", () => { if (i > 0) { [stations[i-1], stations[i]] = [stations[i], stations[i-1]]; render(); } }));
-  actions.appendChild(mkBtn("↓", "Move down", () => { if (i < stations.length-1) { [stations[i+1], stations[i]] = [stations[i], stations[i+1]]; render(); } }));
-  const del = document.createElement("button");
-  del.className = "small danger"; del.textContent = "✕"; del.title = "Delete station";
-  del.addEventListener("click", () => { stations.splice(i, 1); render(); });
-  actions.appendChild(del);
-  tr.appendChild(actions);
-
-  return tr;
-}
-
-document.getElementById("addBtn").addEventListener("click", () => {
-  stations.push({ call: "", freq: "", org: "", city_state: "", url: "", timezone: "America/Chicago", lat: "", lon: "" });
-  render();
-});
-
-document.getElementById("fileInput").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  file.text().then(text => {
-    try {
-      const data = JSON.parse(text);
-      if (!Array.isArray(data)) throw new Error("expected a JSON array of station objects");
-      stations = data;
-      render();
-    } catch (err) {
-      alert("Couldn't parse that file as stations.json: " + err.message);
-    }
-  });
-  e.target.value = "";
-});
-
-document.getElementById("downloadBtn").addEventListener("click", () => {
-  const clean = stations
-    .filter(s => (s.call || "").trim())
-    .map(s => {
-      const out = {};
-      for (const f of FIELDS) {
-        if (f === "lat" || f === "lon") out[f] = s[f] === "" || s[f] == null ? 0 : Number(s[f]);
-        else out[f] = (s[f] ?? "").toString().trim();
-      }
-      return out;
-    });
-  // One station object per line, stable key order — keeps git diffs readable.
-  const body = clean.map(s => "  " + JSON.stringify(s)).join(",\n");
-  const json = "[\n" + body + "\n]\n";
-
-  const blob = new Blob([json], { type: "application/json" });
+function downloadBlob(text, filename) {
+  const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = "stations.json";
+  a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+// Shared editor factory — Presets and Browse are structurally identical
+// (a table of station records, load/edit/download one JSON file), just
+// with a different field set and filename, so both instantiate this
+// rather than duplicating the same row/load/download logic twice.
+function makeTableEditor({ rowsElId, emptyElId, countElId, fileInputId, downloadBtnId, addBtnId, filterElId, filename, fields, defaults, columns }) {
+  let items = [];
+  const rowsEl = document.getElementById(rowsElId);
+  const emptyMsg = document.getElementById(emptyElId);
+  const countEl = document.getElementById(countElId);
+  const filterEl = filterElId ? document.getElementById(filterElId) : null;
+
+  function render() {
+    rowsEl.innerHTML = "";
+    emptyMsg.style.display = items.length ? "none" : "block";
+    countEl.textContent = items.length;
+    // Filter only changes which rows render — actions below (move
+    // up/down, delete) still operate on `i`, the true index into
+    // `items`, not the filtered list's local position.
+    const q = filterEl ? filterEl.value.trim().toLowerCase() : "";
+    const visible = q
+      ? items.filter(s => [s.call, s.org, s.city_state].some(v => (v || "").toLowerCase().includes(q)))
+      : items;
+    visible.forEach(s => rowsEl.appendChild(buildRow(s, items.indexOf(s))));
+  }
+
+  if (filterEl) filterEl.addEventListener("input", render);
+
+  function buildRow(s, i) {
+    const tr = document.createElement("tr");
+
+    const cell = (field, type, narrow) => {
+      const td = document.createElement("td");
+      if (narrow) td.className = "narrow";
+      const inp = document.createElement("input");
+      inp.type = type || "text";
+      if (type === "number") inp.step = "any";
+      const raw = s[field];
+      inp.value = Array.isArray(raw) ? raw.join(", ") : (raw ?? "");
+      inp.addEventListener("input", () => { s[field] = inp.value; });
+      if (field === "call") inp.addEventListener("blur", () => {
+        s.call = inp.value.trim().toUpperCase(); inp.value = s.call;
+      });
+      if (field === "timezone") inp.setAttribute("list", "tzList");
+      td.appendChild(inp);
+      return td;
+    };
+
+    for (const col of columns) tr.appendChild(cell(col.field, col.type, col.narrow));
+
+    const actions = document.createElement("td");
+    actions.className = "actions";
+    const mkBtn = (label, title, fn) => {
+      const b = document.createElement("button");
+      b.className = "small"; b.textContent = label; b.title = title;
+      b.addEventListener("click", fn);
+      return b;
+    };
+    actions.appendChild(mkBtn("↑", "Move up", () => { if (i > 0) { [items[i-1], items[i]] = [items[i], items[i-1]]; render(); } }));
+    actions.appendChild(mkBtn("↓", "Move down", () => { if (i < items.length-1) { [items[i+1], items[i]] = [items[i], items[i+1]]; render(); } }));
+    const del = document.createElement("button");
+    del.className = "small danger"; del.textContent = "✕"; del.title = "Delete station";
+    del.addEventListener("click", () => { items.splice(i, 1); render(); });
+    actions.appendChild(del);
+    tr.appendChild(actions);
+
+    return tr;
+  }
+
+  document.getElementById(addBtnId).addEventListener("click", () => {
+    items.push({ ...defaults });
+    render();
+  });
+
+  document.getElementById(fileInputId).addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    file.text().then(text => {
+      try {
+        const data = JSON.parse(text);
+        if (!Array.isArray(data)) throw new Error("expected a JSON array of station objects");
+        items = data;
+        render();
+        onLoad();
+      } catch (err) {
+        alert(`Couldn't parse that file as ${filename}: ` + err.message);
+      }
+    });
+    e.target.value = "";
+  });
+
+  document.getElementById(downloadBtnId).addEventListener("click", () => {
+    const clean = items
+      .filter(s => (s.call || "").trim())
+      .map(s => {
+        const out = {};
+        for (const f of fields) {
+          const v = s[f];
+          if (f === "lat" || f === "lon") {
+            out[f] = v === "" || v == null ? 0 : Number(v);
+          } else if (f === "tags") {
+            out[f] = (Array.isArray(v) ? v : (v || "").split(",")).map(t => t.trim()).filter(Boolean);
+          } else {
+            const trimmed = (v ?? "").toString().trim();
+            if (["donate", "rss", "site"].includes(f) && !trimmed) continue;  // optional — omit rather than write ""
+            out[f] = trimmed;
+          }
+        }
+        return out;
+      });
+    const body = clean.map(s => "  " + JSON.stringify(s)).join(",\n");
+    downloadBlob("[\n" + body + "\n]\n", filename);
+  });
+
+  let onLoad = () => {};
+
+  // Convenience: if this page is served over http (not opened as a bare
+  // file), try loading the file from the same directory automatically.
+  fetch(filename).then(r => r.ok ? r.json() : Promise.reject())
+    .then(data => { items = data; render(); onLoad(); })
+    .catch(() => render());
+
+  return {
+    get items() { return items; },
+    onLoad(fn) { onLoad = fn; },
+  };
+}
+
+const presetsEditor = makeTableEditor({
+  rowsElId: "presetsRows", emptyElId: "presetsEmpty", countElId: "presetsCount",
+  fileInputId: "presetsFileInput", downloadBtnId: "presetsDownloadBtn", addBtnId: "presetsAddBtn",
+  filterElId: "presetsFilter",
+  filename: "stations.json",
+  fields: ["call", "freq", "org", "city_state", "url", "timezone", "lat", "lon"],
+  defaults: { call: "", freq: "", org: "", city_state: "", url: "", timezone: "America/Chicago", lat: "", lon: "" },
+  columns: [
+    { field: "call" }, { field: "freq" }, { field: "org" }, { field: "city_state" }, { field: "url", type: "url" },
+    { field: "timezone" }, { field: "lat", type: "number", narrow: true }, { field: "lon", type: "number", narrow: true },
+  ],
 });
 
-// Convenience: if this page is served over http (not opened as a bare file),
-// try loading stations.json from the same directory automatically.
-fetch("stations.json").then(r => r.ok ? r.json() : Promise.reject())
-  .then(data => { stations = data; render(); })
-  .catch(() => render());
+const browseEditor = makeTableEditor({
+  rowsElId: "browseRows", emptyElId: "browseEmpty", countElId: "browseCount",
+  fileInputId: "browseFileInput", downloadBtnId: "browseDownloadBtn", addBtnId: "browseAddBtn",
+  filterElId: "browseFilter",
+  filename: "stations_all.json",
+  fields: ["call", "freq", "org", "city_state", "url", "genre", "tags", "site", "donate", "rss"],
+  defaults: { call: "", freq: "", org: "", city_state: "", url: "", genre: "", tags: "", site: "", donate: "", rss: "" },
+  columns: [
+    { field: "call" }, { field: "freq" }, { field: "org" }, { field: "city_state" }, { field: "url", type: "url" },
+    { field: "genre" }, { field: "tags" }, { field: "site" }, { field: "donate", type: "url" }, { field: "rss", type: "url" },
+  ],
+});
+
+// ── Favorites — not an editable table of its own records, a checklist
+// against the merged Presets ∪ Browse universe (Presets' fields win on
+// overlap, same precedence station_browser.py itself uses at runtime). ──
+let favoriteCalls = new Set();
+const favRowsEl = document.getElementById("favRows");
+const favEmptyEl = document.getElementById("favEmpty");
+const favCountEl = document.getElementById("favCount");
+const favTotalEl = document.getElementById("favTotal");
+const favFilterEl = document.getElementById("favFilter");
+
+function mergedStationUniverse() {
+  const map = new Map();
+  for (const s of browseEditor.items) if ((s.call || "").trim()) map.set(s.call.toUpperCase(), s);
+  for (const s of presetsEditor.items) if ((s.call || "").trim()) map.set(s.call.toUpperCase(), s);
+  return [...map.values()].sort((a, b) => a.call.localeCompare(b.call));
+}
+
+function renderFavorites() {
+  const universe = mergedStationUniverse();
+  const q = favFilterEl.value.trim().toLowerCase();
+  const filtered = q
+    ? universe.filter(s => [s.call, s.org, s.city_state].some(v => (v || "").toLowerCase().includes(q)))
+    : universe;
+
+  favRowsEl.innerHTML = "";
+  favEmptyEl.style.display = universe.length ? "none" : "block";
+  for (const s of filtered) {
+    const call = s.call.toUpperCase();
+    const tr = document.createElement("tr");
+
+    const td1 = document.createElement("td");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = favoriteCalls.has(call);
+    cb.addEventListener("change", () => {
+      if (cb.checked) favoriteCalls.add(call); else favoriteCalls.delete(call);
+      favCountEl.textContent = favoriteCalls.size;
+    });
+    td1.appendChild(cb);
+    tr.appendChild(td1);
+
+    const td2 = document.createElement("td");
+    td2.className = "fav-call";
+    td2.textContent = call;
+    tr.appendChild(td2);
+
+    const td3 = document.createElement("td");
+    td3.className = "fav-meta";
+    td3.textContent = [s.org, s.city_state].filter(Boolean).join(" — ");
+    tr.appendChild(td3);
+
+    favRowsEl.appendChild(tr);
+  }
+  favCountEl.textContent = favoriteCalls.size;
+  favTotalEl.textContent = universe.length;
+}
+
+function renderFavoritesIfActive() {
+  if (!document.getElementById("panel-favorites").hidden) renderFavorites();
+}
+
+presetsEditor.onLoad(renderFavoritesIfActive);
+browseEditor.onLoad(renderFavoritesIfActive);
+favFilterEl.addEventListener("input", renderFavorites);
+
+document.getElementById("favDownloadBtn").addEventListener("click", () => {
+  downloadBlob(JSON.stringify([...favoriteCalls].sort(), null, 2) + "\n", "favorites.json");
+});
+
+fetch("favorites.json").then(r => r.ok ? r.json() : Promise.reject())
+  .then(data => { favoriteCalls = new Set(data.map(c => c.toUpperCase())); renderFavoritesIfActive(); })
+  .catch(() => renderFavoritesIfActive());
+
+// ── Tabs ──
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+    const target = btn.dataset.tab;
+    document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = (p.id !== `panel-${target}`); });
+    if (target === "favorites") renderFavorites();
+  });
+});
 </script>
 
 </body>
