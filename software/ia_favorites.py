@@ -110,6 +110,79 @@ def starred_shows():
     return sorted((d for d in all_shows if d["identifier"] in STARRED_IDS), key=lambda d: d.get("date") or "")
 
 
+def artist_of(d):
+    artist = d.get("creator") or "Unknown Artist"
+    return artist[0] if isinstance(artist, list) else artist
+
+
+# Discover, 2026-09-24 — four flat lists over the SAME curated set
+# (artists.values(), not the full IA collection — that full-collection
+# version is a real, separately-scoped idea, deliberately held for later,
+# see project memory) — each one small enough to actually browse with a
+# rotary encoder. Real thresholds, not guesses: pulled live against the
+# actual 415-show curated set before picking these.
+POPULAR_PERCENTILE = 20  # top 20% by downloads ≈ 83 shows (≥2,715 downloads) on the real data
+NEW_WINDOW_DAYS = 90     # ≈90 shows on the real data — comparable size to Popular
+
+
+def today_in_archive_shows():
+    today = datetime.date.today()
+    key = f"{today.month:02d}-{today.day:02d}"
+    all_shows = [d for shows in artists.values() for d in shows]
+    return sorted((d for d in all_shows if (d.get("date") or "")[5:10] == key), key=lambda d: d.get("date") or "")
+
+
+def popular_shows():
+    all_shows = [d for shows in artists.values() for d in shows]
+    ranked = sorted(all_shows, key=lambda d: d.get("downloads") or 0, reverse=True)
+    n = max(1, len(ranked) * POPULAR_PERCENTILE // 100)
+    return ranked[:n]
+
+
+def new_to_archive_shows():
+    all_shows = [d for shows in artists.values() for d in shows]
+    dated = [d for d in all_shows if d.get("addeddate")]
+    if not dated:
+        return []
+    latest = max(d["addeddate"][:10] for d in dated)
+    cutoff = (datetime.date.fromisoformat(latest) - datetime.timedelta(days=NEW_WINDOW_DAYS)).isoformat()
+    return sorted((d for d in dated if d["addeddate"][:10] >= cutoff), key=lambda d: d["addeddate"], reverse=True)
+
+
+def based_on_favs_shows():
+    """More shows by artists you've already starred, excluding the
+    starred shows themselves — the only "recommendation" signal available
+    from a single hand-curated collection with no cross-user data."""
+    starred = starred_shows()
+    fav_artists = {artist_of(d) for d in starred}
+    starred_ids = {d["identifier"] for d in starred}
+    all_shows = [d for shows in artists.values() for d in shows]
+    result = [d for d in all_shows if d["identifier"] not in starred_ids and artist_of(d) in fav_artists]
+    return sorted(result, key=lambda d: d.get("date") or "")
+
+
+# key -> (menu label, list-builder). Order here is the Discover menu's
+# order; "today" is prepended conditionally by discover_menu_kinds() below
+# (per Matt, 2026-09-24: suppress it entirely on days with nothing, rather
+# than show an empty "(empty)" screen for what would usually be a 0-1 item
+# list on this curated set's real date spread).
+FLAT_LISTS = {
+    "starred": ("Favorites", starred_shows),
+    "today": ("Today in the Archive", today_in_archive_shows),
+    "popular": ("Popular in the Archive", popular_shows),
+    "new": ("New to the Archive", new_to_archive_shows),
+    "based_on_favs": ("Based on your Favs", based_on_favs_shows),
+}
+
+
+def discover_menu_kinds():
+    kinds = []
+    if today_in_archive_shows():
+        kinds.append("today")
+    kinds += ["popular", "new", "based_on_favs"]
+    return kinds
+
+
 CACHE_DIR = os.path.expanduser("~/ia_art_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -517,7 +590,7 @@ def fetch_index():
         print("Cached index is older than a week, refreshing...")
 
     url = ("https://archive.org/advancedsearch.php?q=collection:aadamjacobs"
-           "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&fl[]=coverage&fl[]=downloads"
+           "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&fl[]=coverage&fl[]=downloads&fl[]=addeddate"
            "&rows=9999&output=json")
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
@@ -566,19 +639,31 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
                      # + a plain "BROWSE" title). This app used to drop
                      # straight into Artists with nothing above it.
 # "Favorites" used to be this list's one label pointing at the Artists
-# hierarchy — Matt, 2026-09-24: that's not what it actually is, rename it,
-# and give "Favorites" to the real (new) on-device-starred list instead.
-TREETOP_ITEMS = ["Artists", "Favorites"]
+# hierarchy — Matt, 2026-09-24: that's not what it actually is, rename it
+# to "All Artists", give "Favorites" to the real on-device-starred list,
+# and add "Discover" alongside both.
+TREETOP_ITEMS = ["All Artists", "Discover", "Favorites"]
 LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
 LEVEL_TRACKS = 3
-LEVEL_STARRED = 4  # flat list of starred shows across every artist, added 2026-09-24
+LEVEL_DISCOVER_MENU = 4  # Today/Popular/New/Based-on-your-Favs, added 2026-09-24
+LEVEL_FLAT_LIST = 5      # whichever FLAT_LISTS entry is active (Favorites or a Discover kind)
+# Where Back from LEVEL_FLAT_LIST returns to — Favorites hangs directly off
+# the treetop, the four Discover kinds hang off the Discover menu.
+FLAT_LIST_PARENT = {
+    "starred": LEVEL_TREETOP,
+    "today": LEVEL_DISCOVER_MENU,
+    "popular": LEVEL_DISCOVER_MENU,
+    "new": LEVEL_DISCOVER_MENU,
+    "based_on_favs": LEVEL_DISCOVER_MENU,
+}
 level = LEVEL_TREETOP
-# Which flat-list screen a LEVEL_TRACKS session was entered from — LEVEL_SHOWS
-# (the normal Artist->Year->Shows path) or LEVEL_STARRED — so Back from Now
-# Playing returns to the right place instead of always assuming Shows.
-came_from_starred = False
+active_flat_list = None  # key into FLAT_LISTS, set whenever level == LEVEL_FLAT_LIST
+# Which FLAT_LISTS key (or None) a LEVEL_TRACKS session was entered from —
+# so Back from Now Playing returns to the right flat list instead of
+# always assuming the nested Artist/Year/Shows path.
+came_from_flat_list = None
 selected_artist = None
 selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
@@ -640,14 +725,16 @@ def shows_for_year(artist, year):
 def current_list():
     if level == LEVEL_TREETOP:
         return TREETOP_ITEMS
+    if level == LEVEL_DISCOVER_MENU:
+        return discover_menu_kinds()
     if level == LEVEL_ARTISTS:
         return ARTIST_NAMES
     if level == LEVEL_YEARS:
         return artist_years(selected_artist)
     if level == LEVEL_SHOWS:
         return shows_for_year(selected_artist, selected_year)
-    if level == LEVEL_STARRED:
-        return starred_shows()
+    if level == LEVEL_FLAT_LIST:
+        return FLAT_LISTS[active_flat_list][1]()
     return current_tracks
 
 
@@ -893,14 +980,12 @@ def show_label(d):
     return f"{date} • {venue}" if venue else date
 
 
-def starred_label(d):
-    """Artist + date for one Favorites-list row — unlike show_label(), this
-    list spans every artist at once (no single "Artist · Year" header to
-    lean on), so the artist has to ride on each row instead."""
-    artist = d.get("creator") or "Unknown Artist"
-    if isinstance(artist, list):
-        artist = artist[0]
-    return f"{artist} • {format_date_short(d.get('date'))}"
+def flat_list_row_label(d):
+    """Artist + date for one row of any FLAT_LISTS screen (Favorites or a
+    Discover kind) — unlike show_label(), these lists span every artist at
+    once (no single "Artist · Year" header to lean on), so the artist has
+    to ride on each row instead."""
+    return f"{artist_of(d)} • {format_date_short(d.get('date'))}"
 
 
 def draw_list():
@@ -925,12 +1010,14 @@ def draw_list():
 
         if level == LEVEL_TREETOP:
             title = "BROWSE"  # matches station_browser.py's / Pocket Protest's own treetop title
+        elif level == LEVEL_DISCOVER_MENU:
+            title = "DISCOVER"
         elif level == LEVEL_ARTISTS:
-            title = "ARTISTS"
+            title = "ALL ARTISTS"
         elif level == LEVEL_YEARS:
             title = selected_artist.upper()
-        elif level == LEVEL_STARRED:
-            title = "FAVORITES"
+        elif level == LEVEL_FLAT_LIST:
+            title = FLAT_LISTS[active_flat_list][0].upper()
         else:
             title = f"{selected_artist.upper()} · {selected_year}"
         draw.text((PAD, PAD), title[:26], font=font_title, fill=GOLD)
@@ -961,8 +1048,10 @@ def draw_list():
             row_y = list_top + row * row_h
             if level == LEVEL_SHOWS:
                 label = show_label(items[i])
-            elif level == LEVEL_STARRED:
-                label = starred_label(items[i])
+            elif level == LEVEL_FLAT_LIST:
+                label = flat_list_row_label(items[i])
+            elif level == LEVEL_DISCOVER_MENU:
+                label = FLAT_LISTS[items[i]][0]
             else:
                 label = items[i]
 
@@ -1283,13 +1372,11 @@ def draw_tracks_view():
         y_offset = max(0, desired_top - BREADCRUMB_Y)
 
         # ---- pass 2: the real drawing, every y shifted by y_offset ----
-        # Any single-level Browse list (today just Favorites — Artists
-        # doesn't count, it's Artist/Year/Shows, three levels deep) gets
-        # "[Treetop label] | N of M" instead of the year — a future flat
-        # list (e.g. a Popular/New tier off Discover) should follow the
-        # same rule (Matt, 2026-09-24).
-        if came_from_starred:
-            breadcrumb_segments = ["Favorites", f"{idx + 1} of {len(current_tracks)}"]
+        # Any single-level Browse list (Favorites or a Discover kind —
+        # Artists doesn't count, it's Artist/Year/Shows, three levels deep)
+        # gets "[list label] | N of M" instead of the year (Matt, 2026-09-24).
+        if came_from_flat_list is not None:
+            breadcrumb_segments = [FLAT_LISTS[came_from_flat_list][0], f"{idx + 1} of {len(current_tracks)}"]
         else:
             breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
         draw_breadcrumb(draw, breadcrumb_segments, y_offset=y_offset)
@@ -1617,13 +1704,22 @@ def on_rotate():
 
 
 def on_browse_pressed():
-    global level, selected_artist, selected_year, came_from_starred
+    global level, selected_artist, selected_year, active_flat_list, came_from_flat_list
     if level == LEVEL_TREETOP:
         choice = TREETOP_ITEMS[current_index()]
-        if choice == "Artists":
+        if choice == "All Artists":
             level = LEVEL_ARTISTS
+        elif choice == "Discover":
+            level = LEVEL_DISCOVER_MENU
         else:  # "Favorites"
-            level = LEVEL_STARRED
+            active_flat_list = "starred"
+            level = LEVEL_FLAT_LIST
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_DISCOVER_MENU:
+        active_flat_list = discover_menu_kinds()[current_index()]
+        level = LEVEL_FLAT_LIST
         browse_enc.steps = 0
         draw_list()
         arm_idle_revert()
@@ -1640,11 +1736,11 @@ def on_browse_pressed():
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
-        came_from_starred = False
+        came_from_flat_list = None
         play_show(shows_for_year(selected_artist, selected_year)[current_index()])
-    elif level == LEVEL_STARRED:
-        came_from_starred = True
-        play_show(starred_shows()[current_index()])
+    elif level == LEVEL_FLAT_LIST:
+        came_from_flat_list = active_flat_list
+        play_show(FLAT_LISTS[active_flat_list][1]()[current_index()])
     elif level == LEVEL_TRACKS:
         # Favorite-toggle the currently playing show — same gesture and
         # meaning as Pocket Protest's own Browse-while-playing (Matt,
@@ -1659,21 +1755,32 @@ def on_back_pressed():
     global level, selected_artist, selected_year
     if level == LEVEL_TRACKS:
         # Return to whichever flat list this Now Playing session actually
-        # came from (came_from_starred, set in on_browse_pressed) — used to
-        # always assume Shows, which was wrong once Starred became a second
-        # way to reach LEVEL_TRACKS (2026-09-24).
-        if came_from_starred:
-            level = LEVEL_STARRED
-            shows = starred_shows()
+        # came from (came_from_flat_list, set in on_browse_pressed) — used
+        # to always assume Shows, which was wrong once Favorites became a
+        # second way to reach LEVEL_TRACKS (2026-09-24), then wrong again
+        # once Discover's four flat lists became more ways still.
+        if came_from_flat_list is not None:
+            level = LEVEL_FLAT_LIST
+            shows = FLAT_LISTS[came_from_flat_list][1]()
         else:
             level = LEVEL_SHOWS
             shows = shows_for_year(selected_artist, selected_year)
         browse_enc.steps = shows.index(selected_show) if selected_show in shows else 0
         draw_list()
         arm_idle_revert()
-    elif level == LEVEL_STARRED:
+    elif level == LEVEL_FLAT_LIST:
+        parent = FLAT_LIST_PARENT[active_flat_list]
+        level = parent
+        if parent == LEVEL_TREETOP:
+            browse_enc.steps = TREETOP_ITEMS.index("Favorites")
+        else:
+            kinds = discover_menu_kinds()
+            browse_enc.steps = kinds.index(active_flat_list) if active_flat_list in kinds else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_DISCOVER_MENU:
         level = LEVEL_TREETOP
-        browse_enc.steps = TREETOP_ITEMS.index("Favorites")
+        browse_enc.steps = TREETOP_ITEMS.index("Discover")
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
@@ -1693,7 +1800,7 @@ def on_back_pressed():
         arm_idle_revert()
     elif level == LEVEL_ARTISTS:
         level = LEVEL_TREETOP
-        browse_enc.steps = TREETOP_ITEMS.index("Artists")
+        browse_enc.steps = TREETOP_ITEMS.index("All Artists")
         draw_list()
         arm_idle_revert()
     # LEVEL_TREETOP: already at the top, no-op
@@ -1914,6 +2021,8 @@ def current_label():
     if not items or level == LEVEL_TRACKS:
         return None
     item = items[current_index()]
+    if level == LEVEL_DISCOVER_MENU:
+        return FLAT_LISTS[item][0]
     if level in (LEVEL_TREETOP, LEVEL_ARTISTS, LEVEL_YEARS):
         return item
     return item.get("date", "") or item.get("title", "")
@@ -1926,7 +2035,7 @@ def control_state():
         if isinstance(artist, list):
             artist = artist[0]
         now_playing = artist
-    level_names = {LEVEL_TREETOP: "treetop", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_STARRED: "starred", LEVEL_TRACKS: "tracks"}
+    level_names = {LEVEL_TREETOP: "treetop", LEVEL_DISCOVER_MENU: "discover_menu", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_FLAT_LIST: "flat_list", LEVEL_TRACKS: "tracks"}
     return {
         "level": level_names[level],
         "highlighted": current_label(),
