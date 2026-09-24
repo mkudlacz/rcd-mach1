@@ -17,6 +17,7 @@ import os
 import re
 import json
 import math
+import random
 import time
 import datetime
 import urllib.request
@@ -641,8 +642,10 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
 # "Favorites" used to be this list's one label pointing at the Artists
 # hierarchy — Matt, 2026-09-24: that's not what it actually is, rename it
 # to "All Artists", give "Favorites" to the real on-device-starred list,
-# and add "Discover" alongside both.
-TREETOP_ITEMS = ["All Artists", "Discover", "Favorites"]
+# and add "Discover" and "Shuffle" alongside both. Order is Matt's own
+# call, 2026-09-24 — Discover leads since it's the most-used entry point
+# once it exists; "Queue" is a planned future fifth item, not built yet.
+TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle", "Favorites"]
 LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
@@ -664,6 +667,11 @@ active_flat_list = None  # key into FLAT_LISTS, set whenever level == LEVEL_FLAT
 # so Back from Now Playing returns to the right flat list instead of
 # always assuming the nested Artist/Year/Shows path.
 came_from_flat_list = None
+# Shuffle has no list screen of its own to return to (it picks-and-plays
+# in one step, per Matt: "pics a show from All Artists and starts playing
+# it" — not a shuffled queue) — checked before came_from_flat_list so Back
+# goes straight to the treetop instead.
+came_from_shuffle = False
 selected_artist = None
 selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
@@ -971,21 +979,32 @@ def build_venue_cache():
 SHOW_VENUES = build_venue_cache()
 
 
-def show_label(d):
-    """Date + venue for one Shows-list row — no year (the header already
-    shows "Artist · Year" once for the whole list, so repeating it on
-    every row would be redundant, Matt 2026-09-13)."""
-    date = format_date_short(d.get("date"))
+def format_date_list(date_str):
+    """'2026-03-05...' -> 'Mar 5 2026' — no comma, matches Pocket
+    Protest's own list-row date convention (Matt, 2026-09-24: "carry over
+    the style from the podcast app")."""
+    try:
+        d = datetime.datetime.strptime((date_str or "")[:10], "%Y-%m-%d")
+        return f"{d.strftime('%b')} {d.day} {d.year}"
+    except Exception:
+        return (date_str or "")[:10]
+
+
+def show_row_label(d):
+    """Unified list-row format for a show, wherever one appears in a list
+    (Shows-under-one-artist, Favorites, any Discover list) — replaces the
+    old separate show_label()/flat_list_row_label() split. Matt,
+    2026-09-24, carrying over Pocket Protest's Now Playing list-row
+    style: "[heart if favorited] | Artist | MON DAY YEAR | VENUE |
+    [Play count]" — venue is skipped rather than left as a blank pipe
+    segment on the (rare) show SHOW_VENUES has nothing for."""
+    heart = "♥ " if is_starred(d["identifier"]) else ""
+    parts = [artist_of(d), format_date_list(d.get("date"))]
     venue = SHOW_VENUES.get(d["identifier"])
-    return f"{date} • {venue}" if venue else date
-
-
-def flat_list_row_label(d):
-    """Artist + date for one row of any FLAT_LISTS screen (Favorites or a
-    Discover kind) — unlike show_label(), these lists span every artist at
-    once (no single "Artist · Year" header to lean on), so the artist has
-    to ride on each row instead."""
-    return f"{artist_of(d)} • {format_date_short(d.get('date'))}"
+    if venue:
+        parts.append(venue)
+    parts.append(f"{(d.get('downloads') or 0):,} plays")
+    return heart + " | ".join(parts)
 
 
 def draw_list():
@@ -1046,10 +1065,8 @@ def draw_list():
         for row, i in enumerate(rows):
             is_sel = (i == idx)
             row_y = list_top + row * row_h
-            if level == LEVEL_SHOWS:
-                label = show_label(items[i])
-            elif level == LEVEL_FLAT_LIST:
-                label = flat_list_row_label(items[i])
+            if level in (LEVEL_SHOWS, LEVEL_FLAT_LIST):
+                label = show_row_label(items[i])
             elif level == LEVEL_DISCOVER_MENU:
                 label = FLAT_LISTS[items[i]][0]
             else:
@@ -1372,10 +1389,13 @@ def draw_tracks_view():
         y_offset = max(0, desired_top - BREADCRUMB_Y)
 
         # ---- pass 2: the real drawing, every y shifted by y_offset ----
-        # Any single-level Browse list (Favorites or a Discover kind —
-        # Artists doesn't count, it's Artist/Year/Shows, three levels deep)
-        # gets "[list label] | N of M" instead of the year (Matt, 2026-09-24).
-        if came_from_flat_list is not None:
+        # Any single-level Browse entry (Favorites, a Discover kind, or
+        # Shuffle — Artists doesn't count, it's Artist/Year/Shows, three
+        # levels deep) gets "[label] | N of M" instead of the year (Matt,
+        # 2026-09-24).
+        if came_from_shuffle:
+            breadcrumb_segments = ["Shuffle", f"{idx + 1} of {len(current_tracks)}"]
+        elif came_from_flat_list is not None:
             breadcrumb_segments = [FLAT_LISTS[came_from_flat_list][0], f"{idx + 1} of {len(current_tracks)}"]
         else:
             breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
@@ -1704,9 +1724,19 @@ def on_rotate():
 
 
 def on_browse_pressed():
-    global level, selected_artist, selected_year, active_flat_list, came_from_flat_list
+    global level, selected_artist, selected_year, active_flat_list, came_from_flat_list, came_from_shuffle
     if level == LEVEL_TREETOP:
         choice = TREETOP_ITEMS[current_index()]
+        if choice == "Shuffle":
+            # Picks-and-plays in one step — no intermediate list screen,
+            # per Matt: "pics a show from All Artists and starts playing
+            # it." Pool is every curated show across every artist, same
+            # as Favorites/Discover draw from.
+            came_from_shuffle = True
+            came_from_flat_list = None
+            all_shows = [d for shows in artists.values() for d in shows]
+            play_show(random.choice(all_shows))
+            return
         if choice == "All Artists":
             level = LEVEL_ARTISTS
         elif choice == "Discover":
@@ -1737,9 +1767,11 @@ def on_browse_pressed():
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
         came_from_flat_list = None
+        came_from_shuffle = False
         play_show(shows_for_year(selected_artist, selected_year)[current_index()])
     elif level == LEVEL_FLAT_LIST:
         came_from_flat_list = active_flat_list
+        came_from_shuffle = False
         play_show(FLAT_LISTS[active_flat_list][1]()[current_index()])
     elif level == LEVEL_TRACKS:
         # Favorite-toggle the currently playing show — same gesture and
@@ -1758,7 +1790,14 @@ def on_back_pressed():
         # came from (came_from_flat_list, set in on_browse_pressed) — used
         # to always assume Shows, which was wrong once Favorites became a
         # second way to reach LEVEL_TRACKS (2026-09-24), then wrong again
-        # once Discover's four flat lists became more ways still.
+        # once Discover's four flat lists became more ways still. Shuffle
+        # has no list of its own — straight to the treetop.
+        if came_from_shuffle:
+            level = LEVEL_TREETOP
+            browse_enc.steps = TREETOP_ITEMS.index("Shuffle")
+            draw_list()
+            arm_idle_revert()
+            return
         if came_from_flat_list is not None:
             level = LEVEL_FLAT_LIST
             shows = FLAT_LISTS[came_from_flat_list][1]()
