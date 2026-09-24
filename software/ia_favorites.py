@@ -59,6 +59,57 @@ FAVORITES_PATH = os.path.join(_SOFTWARE_DIR, "ia_favorite_shows.json")
 with open(FAVORITES_PATH) as f:
     FAVORITE_IDS = json.load(f)
 
+# A SEPARATE, on-device-built favorites list — starred while playing, like
+# Pocket Protest's own Favorites (core.py's Favorites class), not the
+# curated read-only list just above. Named "starred" internally (matching
+# station_browser.py's own precedent for this exact feature) specifically
+# so it doesn't collide with FAVORITES_PATH/FAVORITE_IDS above, which mean
+# something different — the same filename-collision class of bug already
+# hit once for real this project (see the FAVORITES_PATH comment) is why
+# this isn't just "favorites2.json" or similar. Matt, 2026-09-24: rename
+# the old "Favorites" treetop item to "Artists" (that's what it actually
+# is) and give this new mechanism the "Favorites" label instead.
+STARRED_PATH = os.path.join(_SOFTWARE_DIR, "ia_favorites_starred.json")
+
+
+def load_starred():
+    try:
+        with open(STARRED_PATH) as f:
+            return set(json.load(f))
+    except Exception:
+        return set()
+
+
+def save_starred():
+    try:
+        with open(STARRED_PATH, "w") as f:
+            json.dump(sorted(STARRED_IDS), f)
+    except Exception as e:
+        print("Warning: could not write ia_favorites_starred.json:", e)
+
+
+STARRED_IDS = load_starred()
+
+
+def is_starred(identifier):
+    return identifier in STARRED_IDS
+
+
+def toggle_starred(identifier):
+    if identifier in STARRED_IDS:
+        STARRED_IDS.discard(identifier)
+        save_starred()
+        return False
+    STARRED_IDS.add(identifier)
+    save_starred()
+    return True
+
+
+def starred_shows():
+    all_shows = [d for shows in artists.values() for d in shows]
+    return sorted((d for d in all_shows if d["identifier"] in STARRED_IDS), key=lambda d: d.get("date") or "")
+
+
 CACHE_DIR = os.path.expanduser("~/ia_art_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -514,15 +565,20 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
                      # "BROWSE" menu convention (see their MODES/TREETOP_ITEMS
                      # + a plain "BROWSE" title). This app used to drop
                      # straight into Artists with nothing above it.
-TREETOP_ITEMS = ["Favorites"]  # this app's one existing tier — named to
-                                # match Pocket Protest's MODE_FAVORITES
-                                # label, so "Discover"/"Queue" can join it
-                                # later without another nav rewrite.
+# "Favorites" used to be this list's one label pointing at the Artists
+# hierarchy — Matt, 2026-09-24: that's not what it actually is, rename it,
+# and give "Favorites" to the real (new) on-device-starred list instead.
+TREETOP_ITEMS = ["Artists", "Favorites"]
 LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
 LEVEL_TRACKS = 3
+LEVEL_STARRED = 4  # flat list of starred shows across every artist, added 2026-09-24
 level = LEVEL_TREETOP
+# Which flat-list screen a LEVEL_TRACKS session was entered from — LEVEL_SHOWS
+# (the normal Artist->Year->Shows path) or LEVEL_STARRED — so Back from Now
+# Playing returns to the right place instead of always assuming Shows.
+came_from_starred = False
 selected_artist = None
 selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
@@ -590,6 +646,8 @@ def current_list():
         return artist_years(selected_artist)
     if level == LEVEL_SHOWS:
         return shows_for_year(selected_artist, selected_year)
+    if level == LEVEL_STARRED:
+        return starred_shows()
     return current_tracks
 
 
@@ -835,6 +893,16 @@ def show_label(d):
     return f"{date} • {venue}" if venue else date
 
 
+def starred_label(d):
+    """Artist + date for one Favorites-list row — unlike show_label(), this
+    list spans every artist at once (no single "Artist · Year" header to
+    lean on), so the artist has to ride on each row instead."""
+    artist = d.get("creator") or "Unknown Artist"
+    if isinstance(artist, list):
+        artist = artist[0]
+    return f"{artist} • {format_date_short(d.get('date'))}"
+
+
 def draw_list():
     """iPod/macOS-column-view style, per Matt 2026-09-13: a light
     separator between each row, and the highlighted row set apart with a
@@ -849,9 +917,7 @@ def draw_list():
     if shutting_down:
         return  # don't touch the display once module_exit() may already be tearing it down
     items = current_list()
-    if not items:
-        return
-    idx = current_index()
+    idx = current_index()  # safe on an empty list — current_index() itself guards that
     with display_lock:
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
@@ -863,9 +929,20 @@ def draw_list():
             title = "ARTISTS"
         elif level == LEVEL_YEARS:
             title = selected_artist.upper()
+        elif level == LEVEL_STARRED:
+            title = "FAVORITES"
         else:
             title = f"{selected_artist.upper()} · {selected_year}"
         draw.text((PAD, PAD), title[:26], font=font_title, fill=GOLD)
+
+        if not items:
+            # Real, easily-reachable case now that Favorites starts empty —
+            # used to just leave the previous screen's stale pixels on the
+            # LCD (the whole function returned before drawing anything at
+            # all), caught live 2026-09-24 testing an empty Favorites list.
+            draw.text((PAD, 100), "(empty)", font=get_font(18, weight=500), fill=DIM)
+            show(canvas)
+            return
 
         row_h = 28
         visible = 5
@@ -882,7 +959,12 @@ def draw_list():
         for row, i in enumerate(rows):
             is_sel = (i == idx)
             row_y = list_top + row * row_h
-            label = show_label(items[i]) if level == LEVEL_SHOWS else items[i]
+            if level == LEVEL_SHOWS:
+                label = show_label(items[i])
+            elif level == LEVEL_STARRED:
+                label = starred_label(items[i])
+            else:
+                label = items[i]
 
             if is_sel:
                 draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
@@ -1204,6 +1286,18 @@ def draw_tracks_view():
         breadcrumb_segments = [str(selected_year) if selected_year else "", f"{idx + 1} of {len(current_tracks)}"]
         draw_breadcrumb(draw, breadcrumb_segments, y_offset=y_offset)
 
+        # Favorite heart, right-justified in the breadcrumb row — same
+        # placement/sizing/color logic as Pocket Protest's render.py
+        # (Matt, 2026-09-24: "implemented exactly like that in the podcast
+        # app"). Toggled by pressing Browse while a show plays (see
+        # on_browse_pressed's LEVEL_TRACKS branch).
+        is_fav = is_starred(d["identifier"])
+        heart_char = "♥" if is_fav else "♡"
+        heart_font = get_font(16, weight=700 if is_fav else 400)
+        heart_color = GOLD if is_fav else DIM
+        heart_w = draw.textlength(heart_char, font=heart_font)
+        draw.text((SCREEN_W - PAD - heart_w, BREADCRUMB_Y + y_offset - 2), heart_char, font=heart_font, fill=heart_color)
+
         # Tape reels drawn behind the title/date-venue rows, before any text
         # so the text stays fully legible on top — pure arithmetic re-walk
         # of `lines`' row positions (no drawing), same reason pass 1 above
@@ -1515,16 +1609,16 @@ def on_rotate():
 
 
 def on_browse_pressed():
-    global level, selected_artist, selected_year
+    global level, selected_artist, selected_year, came_from_starred
     if level == LEVEL_TREETOP:
-        # Only one real item today (TREETOP_ITEMS == ["Favorites"]), so this
-        # always drops into Artists — indexing rather than hardcoding it
-        # keeps this correct once a second item (Discover, say) exists.
-        if TREETOP_ITEMS[current_index()] == "Favorites":
+        choice = TREETOP_ITEMS[current_index()]
+        if choice == "Artists":
             level = LEVEL_ARTISTS
-            browse_enc.steps = 0
-            draw_list()
-            arm_idle_revert()
+        else:  # "Favorites"
+            level = LEVEL_STARRED
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
     elif level == LEVEL_ARTISTS:
         selected_artist = ARTIST_NAMES[current_index()]
         level = LEVEL_YEARS
@@ -1538,16 +1632,40 @@ def on_browse_pressed():
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
+        came_from_starred = False
         play_show(shows_for_year(selected_artist, selected_year)[current_index()])
-    # LEVEL_TRACKS: press does nothing for now — rotation alone drives tracks
+    elif level == LEVEL_STARRED:
+        came_from_starred = True
+        play_show(starred_shows()[current_index()])
+    elif level == LEVEL_TRACKS:
+        # Favorite-toggle the currently playing show — same gesture and
+        # meaning as Pocket Protest's own Browse-while-playing (Matt,
+        # 2026-09-24: "implemented exactly like that in the podcast app").
+        if selected_show is not None:
+            added = toggle_starred(selected_show["identifier"])
+            log_event("favorite_toggle", show=selected_show.get("identifier"), added=added)
+            draw_tracks_view()
 
 
 def on_back_pressed():
     global level, selected_artist, selected_year
     if level == LEVEL_TRACKS:
-        level = LEVEL_SHOWS
-        shows = shows_for_year(selected_artist, selected_year)
+        # Return to whichever flat list this Now Playing session actually
+        # came from (came_from_starred, set in on_browse_pressed) — used to
+        # always assume Shows, which was wrong once Starred became a second
+        # way to reach LEVEL_TRACKS (2026-09-24).
+        if came_from_starred:
+            level = LEVEL_STARRED
+            shows = starred_shows()
+        else:
+            level = LEVEL_SHOWS
+            shows = shows_for_year(selected_artist, selected_year)
         browse_enc.steps = shows.index(selected_show) if selected_show in shows else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_STARRED:
+        level = LEVEL_TREETOP
+        browse_enc.steps = TREETOP_ITEMS.index("Favorites")
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_SHOWS:
@@ -1567,7 +1685,7 @@ def on_back_pressed():
         arm_idle_revert()
     elif level == LEVEL_ARTISTS:
         level = LEVEL_TREETOP
-        browse_enc.steps = 0
+        browse_enc.steps = TREETOP_ITEMS.index("Artists")
         draw_list()
         arm_idle_revert()
     # LEVEL_TREETOP: already at the top, no-op
@@ -1800,7 +1918,7 @@ def control_state():
         if isinstance(artist, list):
             artist = artist[0]
         now_playing = artist
-    level_names = {LEVEL_TREETOP: "treetop", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}
+    level_names = {LEVEL_TREETOP: "treetop", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_STARRED: "starred", LEVEL_TRACKS: "tracks"}
     return {
         "level": level_names[level],
         "highlighted": current_label(),
