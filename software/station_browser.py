@@ -320,6 +320,8 @@ DIM = (140, 140, 140)
 FAINT = (90, 90, 90)
 WHITE = (235, 235, 235)
 BG = (17, 17, 17)
+NOW_PLAYING_BAND = (51, 51, 51)  # same grey as the other two apps' progress-bar band, reused
+                                   # here for the treetop's Now Playing row background
 
 
 def inter(size, weight=400, opsz=32):
@@ -344,6 +346,7 @@ font_widget_small = inter(13, weight=400)
 font_local_time = inter(40, weight=800)
 font_row = inter(19, weight=500)       # menu/browse list, unselected row
 font_row_sel = inter(22, weight=700)   # menu/browse list, highlighted row
+font_row_now_playing = inter(19, weight=700)  # Now Playing row at rest — same size as font_row, just bold
 font_fav = inter(28, weight=700)          # ★ filled, starred
 font_fav_outline = inter(28, weight=400)  # ☆ outline, unstarred — lighter weight
 font_banner = inter(12, weight=700)       # Now Playing's "which list" tab
@@ -388,6 +391,82 @@ def dim(color, alpha):
     PIL draws flat RGB with no real alpha, so a dimmed text color is
     just precomputed as a mix with BG."""
     return tuple(int(c * alpha + bg * (1 - alpha)) for c, bg in zip(color, BG))
+
+
+# Marquee scrolling, added 2026-09-24 — this app never had one before (its
+# list rows just truncate). Needed for the treetop's "Now Playing" row
+# specifically (Matt: "should begin scrolling almost immediately to
+# orient the user" — the backlight sleeps fast, no time to spare on a
+# long hold). Ported from ia_favorites.py's mask-based version (RGBA
+# text-only strip composited via its own alpha, so it never needs a `bg`
+# param to match whatever's actually behind it — simpler than render.py's
+# older opaque-strip version, and there's nothing else in this file that
+# already depends on that older shape). Only ever called for one row in
+# practice, so hold time is a plain default rather than a shared/tunable
+# constant.
+MARQUEE_SPEED = 24  # px/second, matches the other two apps
+MARQUEE_TICK_INTERVAL = 0.08
+NOW_PLAYING_ROW_HOLD_SECONDS = 0.3
+_marquee_state = {}
+marquee_scroll_timer = None
+
+
+def tick_marquee_scroll():
+    global marquee_scroll_timer
+    marquee_scroll_timer = None
+    if not shutting_down:
+        render()  # draw_marquee_line() re-arms below if still scrolling something
+
+
+def ensure_marquee_tick_running():
+    global marquee_scroll_timer
+    if marquee_scroll_timer is None:
+        marquee_scroll_timer = threading.Timer(MARQUEE_TICK_INTERVAL, tick_marquee_scroll)
+        marquee_scroll_timer.daemon = True
+        marquee_scroll_timer.start()
+
+
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, key="default",
+                       hold_seconds=NOW_PLAYING_ROW_HOLD_SECONDS):
+    box_width = int(box_width)
+    text_w = max(1, int(draw.textlength(text, font=font)))
+    h = sum(font.getmetrics())
+    if text_w <= box_width:
+        draw.text((box_left, y), text, font=font, fill=color)
+        _marquee_state.pop(key, None)
+        return
+
+    now = time.time()
+    state = _marquee_state.get(key)
+    if state is None or state["text"] != text:
+        state = {"text": text, "phase": "hold", "phase_start": now}
+        _marquee_state[key] = state
+
+    ensure_marquee_tick_running()
+    gap_px = box_width // 2
+    period = text_w + gap_px
+
+    if state["phase"] == "hold":
+        offset = 0
+        if now - state["phase_start"] >= hold_seconds:
+            state["phase"] = "scroll"
+            state["phase_start"] = now
+    else:
+        offset = int((now - state["phase_start"]) * MARQUEE_SPEED)
+        if offset >= period:
+            state["phase"] = "hold"
+            state["phase_start"] = now
+            offset = 0
+
+    strip = Image.new("RGBA", (period, h), (0, 0, 0, 0))
+    ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=(*color, 255))
+    window = Image.new("RGBA", (box_width, h), (0, 0, 0, 0))
+    part1 = strip.crop((offset, 0, min(offset + box_width, period), h))
+    window.paste(part1, (0, 0))
+    if part1.width < box_width:
+        part2 = strip.crop((0, 0, box_width - part1.width, h))
+        window.paste(part2, (part1.width, 0))
+    canvas.paste(window, (box_left, int(y)), window)
 
 
 def draw_frame_border(draw):
@@ -935,11 +1014,31 @@ def draw_menu_list(title, items, idx, label_fn):
             font = font_row_sel if is_sel else font_row
             if is_sel:
                 draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=GOLD)
-            color = BG if is_sel else DIM
-            label = truncate_to_width(draw, label, font, inner_w)
-            _, top, _, bottom = draw.textbbox((0, 0), label, font=font)
-            text_y = row_y + (row_h - (bottom - top)) / 2 - top
-            draw.text((PAD, text_y), label, font=font, fill=color)
+                color = BG
+                label = truncate_to_width(draw, label, font, inner_w)
+                _, top, _, bottom = draw.textbbox((0, 0), label, font=font)
+                text_y = row_y + (row_h - (bottom - top)) / 2 - top
+                draw.text((PAD, text_y), label, font=font, fill=color)
+            elif items[i] == "Now Playing":
+                # Set off from other rows at rest even when not selected
+                # — bold gold text on the standard grey band, rather than
+                # the dim-gold fill from the previous pass (Matt,
+                # 2026-09-24: "I don't like the change... roll that
+                # back"). Always marquees, not just when selected, with a
+                # near-zero hold. Only the treetop's literal "Now Playing"
+                # string row ever matches this — a station dict never
+                # equals it — so this is safe to check unconditionally in
+                # this shared list-drawing function.
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=NOW_PLAYING_BAND)
+                _, top, _, bottom = draw.textbbox((0, 0), label, font=font_row_now_playing)
+                text_y = row_y + (row_h - (bottom - top)) / 2 - top
+                draw_marquee_line(canvas, draw, label, font_row_now_playing, text_y, GOLD, PAD, inner_w, key="list_row_now_playing")
+            else:
+                color = DIM
+                label = truncate_to_width(draw, label, font, inner_w)
+                _, top, _, bottom = draw.textbbox((0, 0), label, font=font)
+                text_y = row_y + (row_h - (bottom - top)) / 2 - top
+                draw.text((PAD, text_y), label, font=font, fill=color)
 
         show(canvas)
 
