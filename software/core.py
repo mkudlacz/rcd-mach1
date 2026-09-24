@@ -61,6 +61,11 @@ MODE_ALL_SHOWS = "all_shows"
 MODE_SHUFFLE = "shuffle"
 MODE_FAVORITES = "favorites"
 MODES = [MODE_DISCOVER, MODE_ALL_SHOWS, MODE_SHUFFLE, MODE_FAVORITES]
+# Not in MODES — Session.treetop_modes() appends it conditionally, only
+# while something's playing (Matt, 2026-09-24, same feature across all
+# three apps). Not in MODE_LABELS either; render.py's now_playing_label()
+# builds its row text directly from the playing episode, not a static label.
+MODE_NOW_PLAYING = "now_playing"
 MODE_LABELS = {
     MODE_DISCOVER: "Discover",
     MODE_ALL_SHOWS: "All Shows",
@@ -531,9 +536,14 @@ class Session:
                                     # (or favoriting mid-playback) can't change what auto-advances
 
     # ---- what's on screen ----
+    def treetop_modes(self):
+        if self.playing_ep is not None:
+            return MODES + [MODE_NOW_PLAYING]
+        return MODES
+
     def active_list(self):
         if self.screen == SCREEN_TREETOP:
-            return MODES
+            return self.treetop_modes()
         if self.screen == SCREEN_DISCOVER_MENU:
             return DISCOVER_ITEMS
         if self.screen == SCREEN_SHOW_LIST:
@@ -588,8 +598,14 @@ class Session:
 
     def select(self):
         if self.screen == SCREEN_TREETOP:
-            item = MODES[self.cursor]
-            if item == MODE_DISCOVER:
+            item = self.treetop_modes()[self.cursor]
+            if item == MODE_NOW_PLAYING:
+                # return_to_playing() already exists for exactly this —
+                # was built for a frontend's own idle-revert timer, reused
+                # verbatim here (Matt, 2026-09-24, same idea as the
+                # identical addition in the other two apps).
+                self.return_to_playing()
+            elif item == MODE_DISCOVER:
                 self.cursor = 0
                 self.screen = SCREEN_DISCOVER_MENU
             else:

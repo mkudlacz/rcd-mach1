@@ -181,6 +181,8 @@ def draw_volume_overlay(vol, muted=False):
 # tick_scroll()/ensure_scroll_tick_running() for the timer that reads it.
 MARQUEE_HOLD_SECONDS = 4.0
 MARQUEE_SPEED = 24  # px/second
+NOW_PLAYING_ROW_HOLD_SECONDS = 0.3  # near-immediate — Matt, 2026-09-24: "should begin scrolling
+                                      # almost immediately to orient the user" (the backlight sleeps fast)
 _marquee_state = {}
 
 CONTEXT_HOLD_SECONDS = 6.0
@@ -190,10 +192,21 @@ _context_state = {"phase": "hold", "phase_start": 0.0, "fragment_index": 0}
 NEEDS_SCROLL_TICK = False
 
 
-def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, bg=BG, key="default"):
+def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, bg=BG, key="default",
+                       hold_seconds=MARQUEE_HOLD_SECONDS, segments=None):
     """Long lines scroll instead of shrinking to fit (shrinking makes text
     illegibly small). Hold for MARQUEE_HOLD_SECONDS, then scroll one full
-    pass at MARQUEE_SPEED, then hold again — not a continuous loop."""
+    pass at MARQUEE_SPEED, then hold again — not a continuous loop.
+
+    segments, if given, is a list of (fragment_text, fragment_color) drawn
+    left-to-right in place of the plain text/color pair — e.g. the
+    episode title in GOLD followed by the chapter info in DIM (Matt,
+    2026-09-24, re-added — this existed once before, was reverted to a
+    single-color string, and is genuinely needed again for the same
+    two-tone idea, just gold-then-grey instead of the earlier gold-then-
+    grey-with-quotes attempt). `text` still carries the full concatenated
+    string for width measurement and the scroll-state key/reset check
+    either way."""
     global NEEDS_SCROLL_TICK
     # box_width often arrives derived from draw.textlength() (e.g. a star
     # icon's width subtracted out) — that returns a float, and Image.new()
@@ -203,8 +216,17 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, b
     box_width = int(box_width)
     text_w = max(1, int(draw.textlength(text, font=font)))
     h = line_height(font)
+
+    def _draw_segments(d, x0, y0):
+        if segments is None:
+            d.text((x0, y0), text, font=font, fill=color)
+            return
+        x = x0
+        for seg_text, seg_color in segments:
+            d.text((x, y0), seg_text, font=font, fill=seg_color)
+            x += d.textlength(seg_text, font=font)
     if text_w <= box_width:
-        draw.text((box_left, y), text, font=font, fill=color)
+        _draw_segments(draw, box_left, y)
         _marquee_state.pop(key, None)
         return
 
@@ -220,7 +242,7 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, b
 
     if state["phase"] == "hold":
         offset = 0
-        if now - state["phase_start"] >= MARQUEE_HOLD_SECONDS:
+        if now - state["phase_start"] >= hold_seconds:
             state["phase"] = "scroll"
             state["phase_start"] = now
     else:
@@ -231,7 +253,7 @@ def draw_marquee_line(canvas, draw, text, font, y, color, box_left, box_width, b
             offset = 0
 
     strip = Image.new("RGB", (period, h), bg)
-    ImageDraw.Draw(strip).text((0, 0), text, font=font, fill=color)
+    _draw_segments(ImageDraw.Draw(strip), 0, 0)
     window = Image.new("RGB", (box_width, h), bg)
     part1 = strip.crop((offset, 0, min(offset + box_width, period), h))
     window.paste(part1, (0, 0))
@@ -403,7 +425,30 @@ def list_title(session):
     return core.MODE_LABELS.get(session.mode, "").upper()
 
 
+def episode_row_label(session, ep):
+    """Universal episode-row convention: "[N] · [Episode Title] · [Mon Day
+    YYYY]" — middle dot, not pipe, per the cross-app list-view convention
+    (2026-09-24, ia_favorites.py). Heart, not star (Matt: "the list view
+    items shouldn't have stars when we're using hearts") — same show-
+    only-when-favorited behavior as before, just the matching glyph.
+    Shared by list_label() (a Shows/Years-list row) and
+    now_playing_label() (the treetop's Now Playing row) — same format
+    either place."""
+    fav = "♥ " if session.favorites.is_favorite(ep["id"]) else ""
+    return f"{fav}{ep.get('order')} · {ep['title']} · {core.format_date_list(ep)}"
+
+
+def now_playing_label(session):
+    """"Now Playing: [show list item as presented throughout the app]"
+    (Matt, 2026-09-24) — reuses episode_row_label() rather than a
+    bespoke format."""
+    ep = session.playing_ep
+    return f"Now Playing: {episode_row_label(session, ep)}" if ep else "Now Playing"
+
+
 def list_label(session, item):
+    if session.screen == core.SCREEN_TREETOP and item == core.MODE_NOW_PLAYING:
+        return now_playing_label(session)
     if session.screen == core.SCREEN_TREETOP:
         return core.MODE_LABELS[item]
     if session.screen == core.SCREEN_DISCOVER_MENU:
@@ -414,14 +459,7 @@ def list_label(session, item):
         return item
     if session.screen == core.SCREEN_MONTH_LIST:
         return core.month_label(item)
-    # Universal episode-row convention, refined 2026-09-23: "[N] |
-    # [Episode Title] | [Mon Day YYYY]" — pipe separators and the
-    # abbreviated-month date, replacing the earlier bullet/mm-dd-yyyy
-    # format. Heart, not star (Matt: "the list view items shouldn't have
-    # stars when we're using hearts") — same show-only-when-favorited
-    # behavior as before, just the matching glyph.
-    fav = "♥ " if session.favorites.is_favorite(item["id"]) else ""
-    return f"{fav}{item.get('order')} | {item['title']} | {core.format_date_list(item)}"
+    return episode_row_label(session, item)
 
 
 def draw_list(session):
@@ -464,16 +502,25 @@ def draw_list(session):
             # which is exactly the "shrink to fit" approach that pattern
             # was built to avoid.
             draw_marquee_line(canvas, draw, label, font, text_y, BG, PAD, inner_w, bg=GOLD, key="list_row")
+        elif session.screen == core.SCREEN_TREETOP and items[i] == core.MODE_NOW_PLAYING:
+            # Set off from other rows at rest even when not the selected
+            # one — bold gold text on the standard grey band, rather than
+            # the dim-gold fill from the previous pass (Matt, 2026-09-24:
+            # "I don't like the change... roll that back"). Always
+            # marquees, not just when selected, with a near-zero hold so
+            # it starts moving almost immediately.
+            draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h)], fill=NOW_PLAYING_BAND)
+            font = get_font(19, weight=700)
+            text_y = row_y + (row_h - line_height(font)) / 2
+            draw_marquee_line(canvas, draw, label, font, text_y, GOLD, PAD, inner_w, bg=NOW_PLAYING_BAND,
+                               key="list_row_now_playing", hold_seconds=NOW_PLAYING_ROW_HOLD_SECONDS)
         else:
             label = truncate_to_width(draw, label, font_item, inner_w)
             text_y = row_y + (row_h - line_height(font_item)) / 2
             draw.text((PAD, text_y), label, font=font_item, fill=DIM)
 
-    if session.playing_ep is not None:
-        tag = f"Playing: {session.playing_ep['title']}"
-        draw.text((PAD, 214), truncate_to_width(draw, tag, get_font(13, weight=400), inner_w),
-                  font=get_font(13, weight=400), fill=FAINT)
-
+    # No more "Playing: X" here (Matt, 2026-09-24) — that information now
+    # lives only in the treetop's own "Now Playing" row.
     return canvas
 
 
@@ -600,18 +647,21 @@ def draw_now_playing(session, scrub_mode=False):
     title_top += y_offset
     chapter = core.current_chapter(ep, session.player.elapsed())
     if chapter:
-        # em/en dash and bullet (—, –, •) have no glyph in this Inter.ttf
-        # build — confirmed live, same "NO GLYPH" tofu box as the ⏸ pause
-        # glyph earlier this project; middle dot (·) does exist. ORANGE
-        # distinguishes an active-chapter title from a plain GOLD one
-        # (Matt, 2026-09-24 — reverted an earlier two-tone GOLD/DIM +
-        # quoted-episode-name version back to one plain string).
-        title_text = f"{chapter['title']} · {chapter['artist']} from {ep['title']}"
-        title_color = ORANGE
+        # Episode title in GOLD, then the chapter info in DIM (Matt,
+        # 2026-09-24: "I regret my color decisions... let's change that
+        # up by putting the episode in gold then '  · [track name and
+        # artist]' in grey") — third pass at this: single-color ORANGE,
+        # before that a reverted two-tone gold/grey-with-quotes attempt.
+        # Middle dot, not bullet, per the cross-app separator convention.
+        episode_part = ep["title"]
+        chapter_part = f"  · {chapter['title']} · {chapter['artist']}"
+        title_text = episode_part + chapter_part
+        title_segments = [(episode_part, GOLD), (chapter_part, DIM)]
     else:
         title_text = ep["title"]
-        title_color = GOLD
-    draw_marquee_line(canvas, draw, title_text, title_font, title_top, title_color, PAD, SCREEN_W - 2 * PAD, key="title")
+        title_segments = None
+    draw_marquee_line(canvas, draw, title_text, title_font, title_top, GOLD, PAD, SCREEN_W - 2 * PAD,
+                       key="title", segments=title_segments)
 
     cover_top += y_offset
     if art is not None:
