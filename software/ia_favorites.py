@@ -509,11 +509,20 @@ for name in ARTIST_NAMES:
 print(f"Loaded {len(ARTIST_NAMES)} artists, {sum(len(v) for v in artists.values())} shows "
       f"({missing} favorited IDs not found in the collection index).")
 
+LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
+                     # station_browser.py's / Pocket Protest's own top-level
+                     # "BROWSE" menu convention (see their MODES/TREETOP_ITEMS
+                     # + a plain "BROWSE" title). This app used to drop
+                     # straight into Artists with nothing above it.
+TREETOP_ITEMS = ["Favorites"]  # this app's one existing tier — named to
+                                # match Pocket Protest's MODE_FAVORITES
+                                # label, so "Discover"/"Queue" can join it
+                                # later without another nav rewrite.
 LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
 LEVEL_TRACKS = 3
-level = LEVEL_ARTISTS
+level = LEVEL_TREETOP
 selected_artist = None
 selected_year = None       # which year, within selected_artist, Shows is currently scoped to
 selected_show = None       # the doc currently playing/browsing tracks of
@@ -573,6 +582,8 @@ def shows_for_year(artist, year):
 
 
 def current_list():
+    if level == LEVEL_TREETOP:
+        return TREETOP_ITEMS
     if level == LEVEL_ARTISTS:
         return ARTIST_NAMES
     if level == LEVEL_YEARS:
@@ -846,7 +857,9 @@ def draw_list():
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
 
-        if level == LEVEL_ARTISTS:
+        if level == LEVEL_TREETOP:
+            title = "BROWSE"  # matches station_browser.py's / Pocket Protest's own treetop title
+        elif level == LEVEL_ARTISTS:
             title = "ARTISTS"
         elif level == LEVEL_YEARS:
             title = selected_artist.upper()
@@ -1503,7 +1516,16 @@ def on_rotate():
 
 def on_browse_pressed():
     global level, selected_artist, selected_year
-    if level == LEVEL_ARTISTS:
+    if level == LEVEL_TREETOP:
+        # Only one real item today (TREETOP_ITEMS == ["Favorites"]), so this
+        # always drops into Artists — indexing rather than hardcoding it
+        # keeps this correct once a second item (Discover, say) exists.
+        if TREETOP_ITEMS[current_index()] == "Favorites":
+            level = LEVEL_ARTISTS
+            browse_enc.steps = 0
+            draw_list()
+            arm_idle_revert()
+    elif level == LEVEL_ARTISTS:
         selected_artist = ARTIST_NAMES[current_index()]
         level = LEVEL_YEARS
         browse_enc.steps = 0
@@ -1543,7 +1565,12 @@ def on_back_pressed():
         browse_enc.steps = ARTIST_NAMES.index(prev_artist) if prev_artist in ARTIST_NAMES else 0
         draw_list()
         arm_idle_revert()
-    # LEVEL_ARTISTS: already at the top, no-op
+    elif level == LEVEL_ARTISTS:
+        level = LEVEL_TREETOP
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
+    # LEVEL_TREETOP: already at the top, no-op
     else:
         arm_idle_revert()
 
@@ -1761,7 +1788,7 @@ def current_label():
     if not items or level == LEVEL_TRACKS:
         return None
     item = items[current_index()]
-    if level in (LEVEL_ARTISTS, LEVEL_YEARS):
+    if level in (LEVEL_TREETOP, LEVEL_ARTISTS, LEVEL_YEARS):
         return item
     return item.get("date", "") or item.get("title", "")
 
@@ -1773,7 +1800,7 @@ def control_state():
         if isinstance(artist, list):
             artist = artist[0]
         now_playing = artist
-    level_names = {LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}
+    level_names = {LEVEL_TREETOP: "treetop", LEVEL_ARTISTS: "artists", LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_TRACKS: "tracks"}
     return {
         "level": level_names[level],
         "highlighted": current_label(),
