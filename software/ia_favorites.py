@@ -690,6 +690,28 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
 # call, 2026-09-24 — Discover leads since it's the most-used entry point
 # once it exists; "Queue" is a planned future fifth item, not built yet.
 TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle", "Favorites"]
+
+
+def now_playing_label():
+    """'Now Playing: <track> · <show row>' — reuses show_row_label() for
+    "the show list item as presented throughout the app" (Matt,
+    2026-09-24) with the current track title prepended. Middle dot, not
+    bullet — his own correction, same convention as the rest of this
+    pass."""
+    track_title = current_tracks[current_track_index]["title"] if current_tracks else ""
+    return f"Now Playing: {track_title} · {show_row_label(selected_show)}"
+
+
+def treetop_items():
+    """TREETOP_ITEMS plus a trailing "Now Playing" row, only while
+    something's actually playing (Matt, 2026-09-24) — replaces the old
+    "Playing: X" footer shown while browsing; that disappears entirely in
+    favor of this one place to check what's playing."""
+    if current_proc is not None and selected_show is not None:
+        return TREETOP_ITEMS + ["Now Playing"]
+    return TREETOP_ITEMS
+
+
 LEVEL_ARTISTS = 0
 LEVEL_YEARS = 1     # new tier, 2026-09-13: which years an artist has shows in
 LEVEL_SHOWS = 2
@@ -791,7 +813,7 @@ def shows_for_year(artist, year):
 
 def current_list():
     if level == LEVEL_TREETOP:
-        return TREETOP_ITEMS
+        return treetop_items()
     if level == LEVEL_DISCOVER_MENU:
         return discover_menu_kinds()
     if level == LEVEL_ARTIST_LETTERS:
@@ -1144,6 +1166,8 @@ def draw_list():
                 label = "▶  Play All"
             elif items[i] is SHUFFLE_SENTINEL:
                 label = "↻  Shuffle"
+            elif level == LEVEL_TREETOP and items[i] == "Now Playing":
+                label = now_playing_label()
             elif level in (LEVEL_SHOWS, LEVEL_FLAT_LIST):
                 label = show_row_label(items[i])
             elif level == LEVEL_DISCOVER_MENU:
@@ -1163,9 +1187,9 @@ def draw_list():
                 label = truncate_to_width(draw, label, font_item, inner_w)
                 draw.text((PAD, text_y), label, font=font_item, fill=DIM)
 
-        playing = selected_show is not None and current_proc is not None
-        tag = f"Playing: {selected_show.get('creator')}" if playing else "press to select"
-        draw.text((PAD, 214), tag[:34], font=font_meta, fill=FAINT)
+        # No more "Playing: X" here (Matt, 2026-09-24) — that information
+        # now lives only in the treetop's own "Now Playing" row.
+        draw.text((PAD, 214), "press to select", font=font_meta, fill=FAINT)
 
         show(canvas)
 
@@ -1840,7 +1864,19 @@ def on_browse_pressed():
     global level, selected_artist, selected_year, active_flat_list, active_artist_letter
     global active_new_date, came_from_flat_list, came_from_shuffle, active_queue, queue_label
     if level == LEVEL_TREETOP:
-        choice = TREETOP_ITEMS[current_index()]
+        choice = treetop_items()[current_index()]
+        if choice == "Now Playing":
+            # Reuses revert_to_now_playing() rather than a bare level
+            # flip — selected_artist/selected_year may have drifted from
+            # what's actually playing if the user backed out further and
+            # browsed elsewhere before hitting this row, and that
+            # function already exists specifically to restore them from
+            # playing_artist/playing_year. came_from_flat_list/
+            # came_from_shuffle/queue_label are untouched either way, so
+            # Back from here still returns wherever this session actually
+            # started (2026-09-24).
+            revert_to_now_playing()
+            return
         if choice == "Shuffle":
             # Picks-and-plays ONE show in one step — no intermediate list
             # screen, no queue, per Matt: "pics a show from All Artists
@@ -2241,6 +2277,8 @@ def current_label():
         return "Play All"
     if item is SHUFFLE_SENTINEL:
         return "Shuffle"
+    if level == LEVEL_TREETOP and item == "Now Playing":
+        return now_playing_label()
     if level == LEVEL_DISCOVER_MENU:
         return FLAT_LISTS[item][0]
     if level == LEVEL_NEW_DATES:
