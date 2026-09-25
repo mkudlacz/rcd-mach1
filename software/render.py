@@ -647,14 +647,13 @@ def draw_now_playing(session, scrub_mode=False):
     title_top += y_offset
     chapter = core.current_chapter(ep, session.player.elapsed())
     if chapter:
-        # Episode title in GOLD, then the chapter info in DIM (Matt,
-        # 2026-09-24: "I regret my color decisions... let's change that
-        # up by putting the episode in gold then '  · [track name and
-        # artist]' in grey") — third pass at this: single-color ORANGE,
-        # before that a reverted two-tone gold/grey-with-quotes attempt.
-        # Middle dot, not bullet, per the cross-app separator convention.
+        # Episode title in GOLD, then the chapter info in DIM. Episode vs.
+        # chapter is a discrete-field split (pipe, grey), matching the
+        # cross-app convention; title vs. artist *within* the chapter is
+        # still a flowing description (middle dot) — Matt, 2026-09-24:
+        # "separate episode and title/artist with a pipe (in grey)."
         episode_part = ep["title"]
-        chapter_part = f"  · {chapter['title']} · {chapter['artist']}"
+        chapter_part = f" | {chapter['title']} · {chapter['artist']}"
         title_text = episode_part + chapter_part
         title_segments = [(episode_part, GOLD), (chapter_part, DIM)]
     else:
