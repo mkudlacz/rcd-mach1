@@ -410,17 +410,20 @@ def format_clock(seconds):
     return f"{m}:{s:02d}"
 
 
-def draw_progress_bar(draw, box_top, box_h, frac, remaining_label):
+def draw_progress_bar(draw, box_top, box_h, frac, remaining_label, paused=False):
     """Same design as pocket_protest.py's draw_progress_bar (render.py) —
     GOLD fill over NOW_PLAYING_BAND grey, no separate playhead marker, time
     remaining as grey text right-justified inside the bar. Ported 2026-09-23
-    per Matt: "replaces the current progress bar with the same design"."""
+    per Matt: "replaces the current progress bar with the same design".
+    paused=True turns the fill the same DIM grey as the time-remaining label,
+    exactly as pocket_protest.py's does (2026-09-30)."""
     bar_left, bar_right = PAD, SCREEN_W - PAD
     bar_bottom = box_top + box_h
     draw.rounded_rectangle([(bar_left, box_top), (bar_right, bar_bottom)], radius=box_h // 2, fill=NOW_PLAYING_BAND)
     fill_right = bar_left + frac * (bar_right - bar_left)
     if frac > 0:
-        draw.rounded_rectangle([(bar_left, box_top), (fill_right, bar_bottom)], radius=box_h // 2, fill=GOLD)
+        draw.rounded_rectangle([(bar_left, box_top), (fill_right, bar_bottom)], radius=box_h // 2,
+                               fill=DIM if paused else GOLD)
 
     label_font = get_font(11, weight=600)
     label_w = draw.textlength(remaining_label, font=label_font)
@@ -801,7 +804,8 @@ back_btn = Button(24, bounce_time=0.15)  # moved from GPIO17 to a dedicated enco
                                           # no CLK/DT wired (rotation unused for Back)
 
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
-vol_btn = Button(26, bounce_time=0.15)
+HOLD_TIME = 0.6  # same long-press threshold as pocket_protest.py / station_browser.py
+vol_btn = Button(26, bounce_time=0.15, hold_time=HOLD_TIME)
 
 volume = 50  # logical scale default — same real loudness as the old raw-75 default
 muted = False
@@ -1259,6 +1263,24 @@ PROGRESS_TICK_INTERVAL = 1.0  # a progress bar doesn't need the marquee's 80ms �
 track_start_time = None
 progress_timer = None
 
+# Pause (Matt, 2026-09-30: long-press Volume, same gesture as Pocket Protest).
+# mpg123 has no IPC channel here the way Pocket Protest's mpv does, so pause
+# is SIGSTOP/SIGCONT on the process — it simply stops decoding and holds its
+# place. The progress bar runs on wall-clock time (see track_start_time), so
+# it has to net out time spent paused or it would keep advancing while
+# silent; same accumulate-then-subtract approach as core.py's Player.
+paused = False
+pause_started_at = None
+accumulated_pause = 0.0
+
+
+def track_elapsed():
+    """Seconds of the current track actually played, excluding paused time."""
+    if track_start_time is None:
+        return 0.0
+    now = pause_started_at if (paused and pause_started_at is not None) else time.time()
+    return max(0.0, now - track_start_time - accumulated_pause)
+
 
 def tick_progress():
     global progress_timer
@@ -1590,17 +1612,25 @@ def draw_tracks_view():
         frac = 0.0
         elapsed = 0.0
         if duration and track_start_time is not None:
-            elapsed = time.time() - track_start_time
+            elapsed = track_elapsed()
             frac = max(0.0, min(1.0, elapsed / duration))
         remaining = max(0, (duration or 0) - elapsed)
-        draw_progress_bar(draw, box_top, box_h, frac, format_clock(remaining))
+        draw_progress_bar(draw, box_top, box_h, frac, format_clock(remaining), paused=paused)
 
         show(canvas)
 
 
 def stop_playback():
-    global current_proc
+    global current_proc, paused
     if current_proc is not None:
+        if paused:
+            # A SIGSTOPped process won't act on SIGTERM until it's resumed
+            # (it'd sit through the full wait timeout, then get SIGKILLed).
+            try:
+                os.kill(current_proc.pid, signal.SIGCONT)
+            except ProcessLookupError:
+                pass
+            paused = False
         current_proc.terminate()
         try:
             current_proc.wait(timeout=3)
@@ -1800,7 +1830,7 @@ def watch_track(proc, idx):
 
 
 def play_track(idx):
-    global current_proc, current_track_index, track_start_time
+    global current_proc, current_track_index, track_start_time, paused, pause_started_at, accumulated_pause
     if shutting_down:
         return  # defense-in-depth alongside watch_track()'s own check — see shutting_down above
     with playback_lock:
@@ -1814,7 +1844,10 @@ def play_track(idx):
                                  # natural track-end advance. Confirmed live by Matt 2026-09-13.
         # (the title's marquee resets itself automatically — draw_marquee_line's
         # per-key state machine notices the text changed and starts a fresh hold)
-        track_start_time = time.time()  # wall-clock elapsed, not mpg123-reported — no pause feature to desync it
+        track_start_time = time.time()  # wall-clock elapsed, not mpg123-reported; pause time is netted out by track_elapsed()
+        paused = False  # a new track always starts playing, even if the last one was paused
+        pause_started_at = None
+        accumulated_pause = 0.0
         log_event("track_change", track=idx + 1, of=len(current_tracks), title=current_tracks[idx]["title"], show=selected_show)
         current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
         threading.Thread(target=watch_track, args=(current_proc, idx), daemon=True).start()
@@ -2220,6 +2253,34 @@ def volume_down():
     set_volume(volume - VOLUME_STEP)
 
 
+def toggle_pause():
+    """Long-press Volume. No-op if nothing's playing. Takes playback_lock so
+    it can't interleave with play_track()'s stop-old/start-new transition
+    (the same race class that lock exists for) — a pause landing between
+    the old process's death and the new one's spawn would otherwise signal
+    a dead or wrong PID."""
+    global paused, pause_started_at, accumulated_pause
+    with playback_lock:
+        proc = current_proc
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            if not paused:
+                os.kill(proc.pid, signal.SIGSTOP)
+                paused = True
+                pause_started_at = time.time()
+            else:
+                os.kill(proc.pid, signal.SIGCONT)
+                accumulated_pause += time.time() - pause_started_at
+                pause_started_at = None
+                paused = False
+        except ProcessLookupError:
+            return  # process vanished between poll() and the signal — nothing to pause
+    log_event("pause_change", paused=paused)
+    if level == LEVEL_TRACKS and not overlay_active:
+        draw_tracks_view()
+
+
 def toggle_mute():
     """Now wired to the physical Volume encoder's click too (2026-09-23,
     matching station_browser.py's LotD design exactly, per Matt: "bring
@@ -2335,6 +2396,7 @@ def control_state():
         "track": f"{current_track_index + 1} of {len(current_tracks)}" if current_tracks else None,
         "volume": volume,
         "muted": muted,
+        "paused": paused,
     }
 
 
@@ -2347,6 +2409,7 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/volume_up": volume_up,
         "/volume_down": volume_down,
         "/mute": toggle_mute,
+        "/pause": toggle_pause,
         "/kill": remote_kill,
     }
 
@@ -2397,7 +2460,30 @@ browse_btn.when_pressed = lambda: wake_or(on_browse_pressed)
 back_btn.when_pressed = lambda: wake_or(on_back_pressed)
 vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
 vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
-vol_btn.when_pressed = lambda: wake_or(toggle_mute)
+# Volume click: short press = mute, long press (HOLD_TIME) = pause. Same
+# split-across-two-gpiozero-callbacks pattern as pocket_protest.py's
+# _on_vol_held/_on_vol_released: when_held fires the long-press action once
+# the hold threshold passes, and the flag tells when_released whether the
+# short-press action still needs to run.
+_vol_held_fired = False
+
+
+def _on_vol_held():
+    global _vol_held_fired
+    _vol_held_fired = True
+    wake_or(toggle_pause)
+
+
+def _on_vol_released():
+    global _vol_held_fired
+    was_held = _vol_held_fired
+    _vol_held_fired = False
+    if not was_held:
+        wake_or(toggle_mute)
+
+
+vol_btn.when_held = _on_vol_held
+vol_btn.when_released = _on_vol_released
 arm_backlight_sleep()
 
 start_control_server()

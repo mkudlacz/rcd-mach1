@@ -31,6 +31,16 @@
   .launcher-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .launcher-row button { font-size: 14px; padding: 10px 14px; min-height: 44px; flex: 1 1 auto; }
   .launcher-row button.active { background: #1f7a3d; color: #fff; border-color: #2ecc71; }
+  #storage { width: 100%; max-width: 420px; border: 1px solid #333; border-radius: 8px;
+             padding: 12px; margin-top: 12px; }
+  #storageSummary { font-size: 13px; color: #ccc; text-align: center; margin-bottom: 10px; }
+  #storageBar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #222; }
+  #storageBar span { display: block; height: 100%; }
+  #storageLegend { margin-top: 10px; font-size: 12px; color: #aaa; }
+  .storage-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .storage-row i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .storage-row .lbl { flex: 1; }
+  .storage-row .val { color: #ccc; font-variant-numeric: tabular-nums; }
   #runningPanel { margin-top: 12px; }
   #runningPanel[hidden] { display: none; }
   #runningLabel { font-size: 13px; color: #ccc; text-align: center; margin-bottom: 8px; }
@@ -77,6 +87,12 @@
       <div id="logBox"></div>
       <button id="stopAppBtn">⏹ Stop</button>
     </div>
+  </div>
+
+  <div id="storage">
+    <div id="storageSummary">checking storage…</div>
+    <div id="storageBar"></div>
+    <div id="storageLegend"></div>
   </div>
 
 <script>
@@ -246,6 +262,45 @@ document.getElementById('stopAppBtn').addEventListener('click', stopApp);
 setInterval(pollLauncherStatus, 3000);
 setInterval(() => { if (!runningPanel.hidden) pollLogs(); }, 2000);
 pollLauncherStatus();
+
+// Storage — read-only breakdown from launcher_server.py's /storage (same
+// port as the launcher). Server caches for 30s, so polling gently is fine.
+const STORAGE_COLORS = { station_browser: '#c9a227', ia_favorites: '#3aa6a0', pocket_protest: '#d67a28', tools: '#8a8a8a', system: '#555' };
+const storageSummary = document.getElementById('storageSummary');
+const storageBar = document.getElementById('storageBar');
+const storageLegend = document.getElementById('storageLegend');
+
+function fmtBytes(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + ' GB';
+  return Math.max(0, Math.round(n / 1e6)) + ' MB';
+}
+
+async function pollStorage() {
+  try {
+    const res = await fetch(`http://${launcherHost()}/storage`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    storageSummary.textContent = `${fmtBytes(d.used)} used of ${fmtBytes(d.total)} · ${fmtBytes(d.free)} free (${Math.round(d.used / d.total * 100)}%)`;
+    storageBar.innerHTML = '';
+    storageLegend.innerHTML = '';
+    d.categories.forEach(c => {
+      const seg = document.createElement('span');
+      seg.style.width = (c.bytes / d.total * 100) + '%';
+      seg.style.background = STORAGE_COLORS[c.key] || '#777';
+      seg.title = `${c.label}: ${fmtBytes(c.bytes)}`;
+      storageBar.appendChild(seg);
+      const row = document.createElement('div');
+      row.className = 'storage-row';
+      row.innerHTML = `<i style="background:${STORAGE_COLORS[c.key] || '#777'}"></i><span class="lbl"></span><span class="val">${fmtBytes(c.bytes)}</span>`;
+      row.querySelector('.lbl').textContent = c.label;
+      storageLegend.appendChild(row);
+    });
+  } catch (e) {
+    storageSummary.textContent = 'Storage unavailable (launcher unreachable or not updated yet)';
+  }
+}
+setInterval(pollStorage, 60000);
+pollStorage();
 
 setInterval(tick, 1000);
 tick();

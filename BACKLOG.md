@@ -1,10 +1,10 @@
 # Mach 1 — Software Burn-Down
 
-Compiled 2026-09-30 from project notes and the README (not re-verified line-by-line against the code). `(?)` = not sure it's still open. Detail for the OS-layer items lives in `README.md` → "OS-Layer Backlog."
+Compiled 2026-09-30 (kept current as work lands — update this file every session) from project notes and the README (not re-verified line-by-line against the code). `(?)` = not sure it's still open. Detail for the OS-layer items lives in `README.md` → "OS-Layer Backlog."
 
 ## OS / manager layer
 - [ ] Headless WiFi manager — scan/join/forget/status via `nmcli`; fallback hotspot is a later phase
-- [ ] Storage view — card capacity, used space, per-app breakdown (prerequisite for downloads)
+- [ ] Storage view — **v1 shipped 2026-09-30** (`/storage` + mirror panel); remaining: drill-down, low-space warning, download-queue view
 - [ ] NTLB download to device — needs storage budget + eviction policy first
 - [ ] Boot feedback — logo or "starting…" state on the LCD (mind the single-SPI-owner hazard)
 - [ ] 3.5mm jack listening — drive the `Headphone` ALSA control (apps only set `Speaker`), output chooser, **expose the jack in the enclosure** (decided 2026-09-30)
@@ -21,6 +21,7 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 - [ ] Content tiers — user-built favorites synced from the web app (single vs. multi-user undecided)
 - [ ] "Today in the archive"-style card view with extra context (other shows that night, weather, scores)
 - [ ] Per-track list screen — deliberately deferred (shows stay the unit people pick)
+- [ ] Pause follow-ups: confirm the physical long-press on the device (`HOLD_TIME` 0.6s in `ia_favorites.py`; only tested via the remote endpoint), test a pause longer than 3 min (a dropped IA stream could skip to the next track), add a pause button to the mirror page (the `/pause` endpoint exists)
 
 ## Pocket Protest
 - [ ] Chapter-jump seeking (Tier 2; `Player.seek()` already exists)
@@ -36,7 +37,6 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 - [ ] Remote control API — trust model (no auth today) and v1 control scope undecided
 - [ ] Shared-shell vs. per-app architecture — mostly settled in practice by `launcher_server.py`; README still lists it open
 - [ ] Dedupe shared playback/locking code across the three apps (the same race fix has landed in several files)
-- [ ] Prune obsolete README platform open-questions (System Selector gesture, per-app position memory — apps reopen at root by decision)
 
 ## Hardware and enclosure
 - [ ] Enclosure material and method (being decided)
@@ -48,11 +48,13 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 
 ## Housekeeping
 - [x] Git remote / off-machine backup (2026-09-30)
-- [ ] Check whether Inter's variable-weight axis setting works on the Pi's Pillow/FreeType (?)
 - [ ] Old unconfirmed items from 9/9–9/12: "Live" with no audio report, volume overlay redesign (?) — probably resolved by later use
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-09-30 NTLB long-press Volume = pause (SIGSTOP/SIGCONT on `mpg123`, pause-aware progress bar, grey fill, `/pause` + `paused` in `/state`); verified on the Pi via remote API incl. skip-while-paused and stop-while-paused, 3-min pause on a real stream
+- [x] 2026-09-30 Inter variable-weight axis works on the Pi (Pillow 11.1.0 / FreeType 2.13.3; widths differ by weight, axes set in the right order)
+- [x] 2026-09-30 README open-questions pruned: 6 resolved/moot items closed, 4 annotated with current status (the genuinely undecided ones left open)
 - [x] 2026-09-30 Stale docs fixed: `pocket_protest.py` "NOT YET RUN" docstring; "No 3.5mm jack in v1" claims in README (x2) and `site/spec-sheet.html`
 - [x] 2026-09-30 Boot autostart (systemd units enabled; launcher resumes last app), `Restart=on-failure`, dead launcher prototypes removed
 - [x] Separator convention (`·` in lists, `|` in breadcrumbs) applied to all three apps (2026-09-24)

@@ -25,6 +25,8 @@ import threading
 import http.server
 import json
 import time
+import fnmatch
+import shutil
 
 HOME = os.path.expanduser("~")
 APPS = {
@@ -164,6 +166,69 @@ def tail_log(name, lines=LOG_TAIL_LINES):
         return []
 
 
+# Storage view (OS-layer backlog, 2026-09-30). Read-only: sizes everything in
+# the home directory, attributes each top-level entry to an app by filename
+# (first matching bucket wins; the order below matters), and calls whatever's
+# on the card outside home "System". Buckets therefore always sum to the
+# card's used space, so the numbers can't silently disagree with `df`.
+# Sizes use st_blocks (real disk usage, like `du`), not apparent file size.
+STORAGE_BUCKETS = [
+    ("pocket_protest", "This Is a Pocket Protest", [
+        "audio", "artwork", "pocket_protest*", "core.py", "render.py",
+        "episodes.json", "chapters.json", "mac_mirror.py", "dev_console.py"]),
+    ("ia_favorites", "No Tape Left Behind", [
+        "ia_*", "chibar-venues.json", "venue-overrides.json", "chicago-history.json"]),
+    ("station_browser", "Left of the Dial", [
+        "station_browser*", "stations*.json", "station_geo_cache.json", "favorites.json"]),
+]
+STORAGE_OTHER = ("tools", "Device tools & drivers")
+STORAGE_CACHE_SECONDS = 30
+_storage_cache = {"at": 0.0, "data": None}
+
+
+def disk_bytes(path):
+    """Real on-disk size of a file or directory tree; never follows symlinks."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return 0
+    total = st.st_blocks * 512
+    if os.path.isdir(path) and not os.path.islink(path):
+        for root, dirs, files in os.walk(path):
+            for n in dirs + files:
+                try:
+                    total += os.lstat(os.path.join(root, n)).st_blocks * 512
+                except OSError:
+                    pass
+    return total
+
+
+def storage_report():
+    now = time.time()
+    if _storage_cache["data"] is not None and now - _storage_cache["at"] < STORAGE_CACHE_SECONDS:
+        return _storage_cache["data"]
+    sums = {key: 0 for key, _, _ in STORAGE_BUCKETS}
+    sums[STORAGE_OTHER[0]] = 0
+    home_total = 0
+    for name in os.listdir(HOME):
+        size = disk_bytes(os.path.join(HOME, name))
+        home_total += size
+        for key, _, patterns in STORAGE_BUCKETS:
+            if any(fnmatch.fnmatch(name, pat) for pat in patterns):
+                sums[key] += size
+                break
+        else:
+            sums[STORAGE_OTHER[0]] += size
+    usage = shutil.disk_usage("/")
+    categories = [{"key": k, "label": label, "bytes": sums[k]} for k, label, _ in STORAGE_BUCKETS]
+    categories.append({"key": STORAGE_OTHER[0], "label": STORAGE_OTHER[1], "bytes": sums[STORAGE_OTHER[0]]})
+    categories.append({"key": "system", "label": "System (OS & packages)",
+                       "bytes": max(0, usage.used - home_total)})
+    data = {"total": usage.total, "used": usage.used, "free": usage.free, "categories": categories}
+    _storage_cache.update(at=now, data=data)
+    return data
+
+
 def start_app(name):
     global current_proc, current_app
     if name not in APPS:
@@ -204,6 +269,8 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/status":
             self._send_json(200, {"running": running_app_name()})
+        elif self.path == "/storage":
+            self._send_json(200, storage_report())
         elif self.path == "/logs":
             name = running_app_name()
             self._send_json(200, {"running": name, "lines": tail_log(name) if name else []})
