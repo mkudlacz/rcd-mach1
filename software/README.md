@@ -75,24 +75,13 @@ Deploy `pocket_protest.py`, `core.py`, `render.py`, `episodes.json`,
   whichever of the three apps, remembers the last-running app across reboots.
   This is what `mach1-launcher-server.service` runs.
 
-## Likely-dead code (flagging, not deleting)
+## Removed (2026-09-30)
 
-Three files look like an earlier-generation prototype, superseded once
-`launcher_server.py` (added 2026-09-16) replaced them, and none are referenced by
-any current `.service` file or by `launcher_server.py`'s own `APPS` dict:
-
-- `launcher.py` — an on-device hardware picker UI (last touched 2026-09-12)
-- `station_browser_launcher.py` — an earlier, smaller version of `station_browser.py`'s
-  logic (last touched 2026-09-13)
-- `ia_favorites_launcher.py` — same pattern for `ia_favorites.py` (last touched 2026-09-12)
-
-Worth a deliberate call rather than a silent delete — confirm they're really dead
-before removing.
-
-**Also worth a look:** `mach1-station.service` still runs `station_browser.py`
-directly, bypassing `launcher_server.py` entirely. That may be an intentional
-single-app fallback unit, or a leftover from before the launcher existed — not
-determined here.
+`launcher.py`, `station_browser_launcher.py`, `ia_favorites_launcher.py` (the
+earlier GPIO release/reclaim switcher and its smaller app copies, superseded by
+`launcher_server.py`) and `mach1-station.service` (a direct-to-`station_browser.py`
+unit that bypassed the launcher, never deployed) were deleted. They're recoverable
+from git history if ever needed.
 
 ## Data files
 
@@ -112,9 +101,8 @@ determined here.
 
 | Unit | Runs | Notes |
 |---|---|---|
-| `mach1-launcher-server.service` | `launcher_server.py` | The real app switcher |
+| `mach1-launcher-server.service` | `launcher_server.py` | The real app switcher; resumes the last-running app at boot via `~/last_app.json` |
 | `mach1-mirror-server.service` | `python3 -m http.server 80` | Serves `mirror.png` + `mirror_viewer.html`; needs `setcap cap_net_bind_service` on `python3` to bind port 80 |
-| `mach1-station.service` | `station_browser.py` directly | See "worth a look" above |
 
 ## Other
 
