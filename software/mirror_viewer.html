@@ -11,10 +11,6 @@
          padding: 20px 16px; }
   #playerSection { width: 100%; max-width: 420px; }
   #playerSection[hidden] { display: none; }
-  #bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-         margin-top: 16px; margin-bottom: 16px; width: 100%; max-width: 420px; }
-  input { background: #222; color: #eee; border: 1px solid #444; padding: 10px;
-          border-radius: 4px; font-size: 16px; flex: 1 1 200px; min-width: 0; }
   button { background: #333; color: #eee; border: 1px solid #555; padding: 10px 16px;
            border-radius: 4px; cursor: pointer; font-size: 15px; }
   #frame { border: 2px solid #333; border-radius: 8px; image-rendering: pixelated;
@@ -48,7 +44,14 @@
             height: 120px; overflow-y: auto; font-family: ui-monospace, "SF Mono", monospace;
             font-size: 11px; color: #8f8; white-space: pre-wrap; word-break: break-all;
             margin-bottom: 8px; }
-  #stopAppBtn { background: #3a1414; color: #e88; border: 1px solid #833; width: 100%; }
+  #stopAppBtn { background: #3a1414; color: #e88; border: 1px solid #833; width: 100%;
+                margin-top: 8px; min-height: 44px; }
+  #stopAppBtn:disabled { opacity: 0.35; cursor: default; }
+  .power-row { margin-top: 12px; }
+  .power-row button { min-height: 44px; flex: 1 1 0; }
+  #restartBtn { background: #3a2e12; color: #e8c466; border: 1px solid #876a22; }
+  #shutdownBtn { background: #3a1414; color: #e88; border: 1px solid #833; }
+  .power-row button:disabled { opacity: 0.35; cursor: default; }
 </style>
 </head>
 <body>
@@ -70,11 +73,6 @@
     <div id="ctrlStatus"></div>
   </div>
 
-  <div id="bar">
-    <input id="host" placeholder="rcd-mach1.local" />
-    <button onclick="save()">Connect</button>
-  </div>
-
   <div id="launcher">
     <div id="launcherStatus">checking…</div>
     <div class="launcher-row">
@@ -82,10 +80,14 @@
       <button data-start="ia_favorites">▶ No Tape Left Behind</button>
       <button data-start="pocket_protest">▶ This Is a Pocket Protest</button>
     </div>
+    <button id="stopAppBtn" disabled>⏹ Stop</button>
     <div id="runningPanel" hidden>
       <div id="runningLabel"></div>
       <div id="logBox"></div>
-      <button id="stopAppBtn">⏹ Stop</button>
+    </div>
+    <div class="launcher-row power-row">
+      <button id="restartBtn" data-power="restart">↻ Restart</button>
+      <button id="shutdownBtn" data-power="shutdown">⏻ Shutdown</button>
     </div>
   </div>
 
@@ -96,18 +98,15 @@
   </div>
 
 <script>
-const input = document.getElementById('host');
 const img = document.getElementById('frame');
 const status = document.getElementById('status');
 const ctrlStatus = document.getElementById('ctrlStatus');
 const playerSection = document.getElementById('playerSection');
 const controlButtons = document.querySelectorAll('.controls-row button');
-input.value = localStorage.getItem('mach1_mirror_host') || 'rcd-mach1.local';
-
-function save() {
-  localStorage.setItem('mach1_mirror_host', input.value.trim());
-  tick();
-}
+// The page is served by the Pi itself, so "the device" is just wherever this
+// page came from (works with rcd-mach1.local or a raw IP). Falls back to the
+// mDNS name only if the file was opened straight from disk.
+const HOST = location.host || 'rcd-mach1.local';
 
 // The player block only makes sense once something is actually mirroring a
 // frame, so it stays hidden until the first successful load, and hides
@@ -118,8 +117,7 @@ let missStreak = 0;
 const HIDE_AFTER_MISSES = 3;
 
 function tick() {
-  const host = input.value.trim();
-  if (!host) { status.textContent = 'enter host above'; return; }
+  const host = HOST;
   const url = `http://${host}/mirror.png?t=${Date.now()}`;
   const probe = new Image();
   probe.onload = () => {
@@ -141,8 +139,7 @@ function tick() {
 // in the URL) that serves the mirror image — same host, different port,
 // same trust-the-LAN posture as the mirror.
 function controlHost() {
-  const host = input.value.trim();
-  return host.split(':')[0] + ':8001';
+  return HOST.split(':')[0] + ':8001';
 }
 
 async function sendControl(action) {
@@ -188,11 +185,13 @@ const runningPanel = document.getElementById('runningPanel');
 const runningLabel = document.getElementById('runningLabel');
 const logBox = document.getElementById('logBox');
 const startButtons = document.querySelectorAll('[data-start]');
+const stopAppBtn = document.getElementById('stopAppBtn');
 const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'No Tape Left Behind', pocket_protest: 'This Is a Pocket Protest' };
 
+let powerPending = null; // 'restart' | 'shutdown' while one is in flight
+
 function launcherHost() {
-  const host = input.value.trim();
-  return host.split(':')[0] + ':8002';
+  return HOST.split(':')[0] + ':8002';
 }
 
 async function pollLauncherStatus() {
@@ -201,14 +200,20 @@ async function pollLauncherStatus() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     applyRunningState(data.running);
+    if (powerPending === 'restart') powerPending = null; // it's back
   } catch (e) {
-    launcherStatus.textContent = 'Launcher unreachable — is launcher_server.py running on the Pi?';
+    launcherStatus.textContent = powerPending === 'restart'
+      ? 'Restarting… this page reconnects by itself (about a minute).'
+      : powerPending === 'shutdown'
+        ? 'Shutting down. Wait about 15 seconds before cutting power.'
+        : 'Launcher unreachable — is launcher_server.py running on the Pi?';
     applyRunningState(null);
   }
 }
 
 function applyRunningState(running) {
   startButtons.forEach(b => b.classList.toggle('active', b.dataset.start === running));
+  stopAppBtn.disabled = !running;
   if (running) {
     launcherStatus.textContent = '';
     runningLabel.textContent = `Running: ${APP_LABELS[running] || running}`;
@@ -257,7 +262,55 @@ async function stopApp() {
 }
 
 startButtons.forEach(b => b.addEventListener('click', () => startApp(b.dataset.start)));
-document.getElementById('stopAppBtn').addEventListener('click', stopApp);
+stopAppBtn.addEventListener('click', stopApp);
+
+// Restart / Shutdown. Matt's call (2026-09-30): the page saves the Pi admin
+// password in this browser's localStorage and sends it with each request.
+// The server checks it before stopping anything, so a wrong password is a
+// harmless 403. Plain HTTP on the LAN — same trust posture as the rest.
+const powerButtons = document.querySelectorAll('[data-power]');
+const PW_KEY = 'mach1_admin_pw';
+
+function adminPassword(forcePrompt) {
+  let pw = null;
+  try { pw = localStorage.getItem(PW_KEY); } catch (e) {}
+  if (!pw || forcePrompt) {
+    pw = prompt('Pi admin password (saved in this browser only):');
+    if (!pw) return null;
+    try { localStorage.setItem(PW_KEY, pw); } catch (e) {}
+  }
+  return pw;
+}
+
+async function powerAction(kind, retried) {
+  const label = kind === 'restart' ? 'Restart' : 'Shut down';
+  if (!retried && !confirm(kind === 'restart'
+      ? 'Restart the Pi? The running app will stop cleanly and come back after boot.'
+      : 'Shut down the Pi? It will need to be powered on again by hand.')) return;
+  const pw = adminPassword(retried);
+  if (!pw) return;
+  powerButtons.forEach(b => b.disabled = true);
+  try {
+    const res = await fetch(`http://${launcherHost()}/${kind}`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ password: pw }) });
+    if (res.status === 403) {
+      try { localStorage.removeItem(PW_KEY); } catch (e) {}
+      powerButtons.forEach(b => b.disabled = false);
+      if (!retried) { launcherStatus.textContent = 'Wrong password — try again.'; return powerAction(kind, true); }
+      launcherStatus.textContent = 'Wrong password — nothing was changed.';
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    powerPending = kind;
+    launcherStatus.textContent = kind === 'restart' ? 'Restarting…' : 'Shutting down…';
+    if (kind === 'restart') setTimeout(() => powerButtons.forEach(b => b.disabled = false), 90000);
+  } catch (e) {
+    powerButtons.forEach(b => b.disabled = false);
+    launcherStatus.textContent = `${label} failed: ${e.message}`;
+  }
+}
+
+powerButtons.forEach(b => b.addEventListener('click', () => powerAction(b.dataset.power, false)));
 
 setInterval(pollLauncherStatus, 3000);
 setInterval(() => { if (!runningPanel.hidden) pollLogs(); }, 2000);

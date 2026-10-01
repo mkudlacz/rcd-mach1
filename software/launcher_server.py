@@ -26,6 +26,7 @@ import http.server
 import json
 import time
 import fnmatch
+import urllib.parse
 import shutil
 
 HOME = os.path.expanduser("~")
@@ -147,6 +148,37 @@ def stop_current():
     with lock:
         stop_current_locked()
         clear_last_app()  # explicit stop, not a switch — see LAST_APP_PATH comment above
+
+
+# Restart / Shutdown from the mirror page (2026-09-30). Matt's call: the page
+# saves the Pi admin password and sends it with the request; this runs
+# `sudo -S` with it on stdin. Two guards, since a power command is a bigger
+# blast radius than start/stop: the password is verified BEFORE anything is
+# stopped (a wrong password must not kill the running app), and a request
+# carrying an Origin from a different hostname than the one it was sent to is
+# refused, so a random web page open in the same browser can't fire this at
+# the Pi. Plain curl (no Origin header) is still allowed — same
+# trust-the-LAN posture as the rest of this server. The app is stopped via the
+# same graceful SIGINT path as /stop but WITHOUT clear_last_app(), so the
+# same app resumes at next boot; a power action isn't an explicit "stop".
+POWER_COMMANDS = {"restart": "reboot", "shutdown": "poweroff"}
+SYSTEMCTL = "/usr/bin/systemctl"
+
+
+def sudo_password_ok(password):
+    try:
+        r = subprocess.run(["sudo", "-S", "-p", "", "-k", "-v"], input=password + "\n",
+                           capture_output=True, text=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def power_action(kind, password):
+    with lock:
+        stop_current_locked()
+    subprocess.run(["sudo", "-S", "-p", "", SYSTEMCTL, POWER_COMMANDS[kind]],
+                   input=password + "\n", text=True, capture_output=True, timeout=30)
 
 
 LOG_TAIL_LINES = 30
@@ -277,7 +309,32 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
         else:
             self._send_json(404, {"error": "not found"})
 
+    def _same_site(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return urllib.parse.urlparse(origin).hostname == host
+
     def do_POST(self):
+        if self.path in ("/restart", "/shutdown"):
+            kind = self.path[1:]
+            if not self._same_site():
+                self._send_json(403, {"error": "cross-site request refused"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                password = json.loads(self.rfile.read(length) or b"{}").get("password", "")
+            except Exception:
+                password = ""
+            if not password or not sudo_password_ok(password):
+                self._send_json(403, {"error": "wrong password"})
+                return
+            self._send_json(200, {"ok": True, "action": kind})
+            # Respond first, then act — a reboot kills this server mid-reply otherwise.
+            threading.Thread(target=lambda: (time.sleep(0.5), power_action(kind, password)),
+                             daemon=True).start()
+            return
         if self.path == "/stop":
             stop_current()
             self._send_json(200, {"running": running_app_name()})
