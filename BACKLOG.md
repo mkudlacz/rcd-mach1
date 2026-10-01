@@ -13,7 +13,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 ## Reliability and power
 - [ ] Safe-shutdown: **Restart/Shutdown buttons shipped 2026-09-30** (see Closed); remaining: uptime-based low-battery warning (~2h; PiSugar S has no fuel gauge)
 - [ ] **Decide on the sudoers rule I installed 2026-09-30** (`/etc/sudoers.d/mach1-power` on the Pi — passwordless `systemctl reboot`/`poweroff` for rcd_admin only; unused by the current password-based buttons and installed without being asked). Remove with `sudo rm /etc/sudoers.d/mach1-power` or keep it and switch the page off the saved password.
-- [ ] Power buttons follow-ups: view the new mirror layout in a browser (never eyeballed — Chrome extension wasn't connected); test Shutdown for real (only Restart was exercised end-to-end); the saved admin password is plain text in the browser's localStorage and travels over plain HTTP on the LAN (Matt accepted this 2026-09-30) — revisit if the device is ever on a shared network; note Shutdown leaves the Pi halted but still powered by the PiSugar (see the power on/off decision)
+- [ ] Power buttons follow-ups: test Shutdown for real (only Restart was exercised end-to-end); the saved admin password is plain text in the browser's localStorage and travels over plain HTTP on the LAN (Matt accepted this 2026-09-30) — revisit if the device is ever on a shared network; note Shutdown leaves the Pi halted but still powered by the PiSugar (see the power on/off decision)
 - [ ] Backlight duty cycle as the real battery lever, if battery life becomes a priority
 - [ ] **Power on/off design decision (open, raised 2026-09-30):** leave the PiSugar switch on and rely on software sleep, vs. hard switch + clean-shutdown buttons, vs. soft hold-to-shutdown button with a latching circuit. Key facts: a Pi has no real suspend-to-RAM (so "sleep" still drains the battery, ~2–3h runtime, no fuel gauge); abrupt power cuts corrupt the SD card/SSH. Depends on where the device lives between uses and who uses it (gift build). Also the README's "Device needs an actual power on/off answer" question.
 - [ ] Physical power button (Matt, 2026-09-30: the PiSugar switch is too small to expose in the enclosure; use case is a desk return like a phone). Pi-native approach: `dtoverlay=gpio-shutdown` on a free GPIO (GPIO17/pin 11) for clean shutdown + wake-from-halt via GPIO3/pin 5 shorted to ground. **Risk to bench-test:** GPIO3 is the I²C SCL line the WM8960 HAT uses — fine for wake (bus idle), but a press while running briefly pulls the bus low; options are one button wired to both pins vs. two buttons. Leave the PiSugar switch on permanently once this exists.
@@ -26,7 +26,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Content tiers — user-built favorites synced from the web app (single vs. multi-user undecided)
 - [ ] "Today in the archive"-style card view with extra context (other shows that night, weather, scores)
 - [ ] Per-track list screen — deliberately deferred (shows stay the unit people pick)
-- [ ] Pause follow-ups: confirm the physical long-press on the device (`HOLD_TIME` 0.6s in `ia_favorites.py`; only tested via the remote endpoint), test a pause longer than 3 min (a dropped IA stream could skip to the next track), add a pause button to the mirror page (the `/pause` endpoint exists)
+- [ ] Pause follow-ups: test a pause longer than 3 min (a dropped IA stream could skip to the next track), add a pause button to the mirror page (the `/pause` endpoint exists)
 
 ## Pocket Protest
 - [ ] Chapter-jump seeking (Tier 2; `Player.seek()` already exists)
@@ -57,6 +57,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-09-30 Matt confirmed on the device: NTLB long-press Volume pause works (physical button), and the new mirror page layout is approved
 - [x] 2026-09-30 Mirror page: removed the device-address field and Connect button (page now uses the host it was served from); Stop moved under the app buttons (disabled when nothing runs); added Restart and Shutdown buttons backed by `POST /restart` and `/shutdown` on the launcher (password verified before anything stops, cross-site requests refused, app stopped gracefully and resumes after boot). Restart verified end-to-end on the Pi: back in ~24s, app resumed
 - [x] 2026-09-30 NTLB long-press Volume = pause (SIGSTOP/SIGCONT on `mpg123`, pause-aware progress bar, grey fill, `/pause` + `paused` in `/state`); verified on the Pi via remote API incl. skip-while-paused and stop-while-paused, 3-min pause on a real stream
 - [x] 2026-09-30 Inter variable-weight axis works on the Pi (Pillow 11.1.0 / FreeType 2.13.3; widths differ by weight, axes set in the right order)
