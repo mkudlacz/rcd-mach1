@@ -12,7 +12,6 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 
 ## Reliability and power
 - [ ] Safe-shutdown: **Restart/Shutdown buttons shipped 2026-09-30** (see Closed); remaining: uptime-based low-battery warning (~2h; PiSugar S has no fuel gauge)
-- [ ] **Remove the sudoers rule** `/etc/sudoers.d/mach1-power` from the Pi — Matt decided 2026-10-01 to remove it (it was installed 2026-09-30 without being asked and is unused by the password-based buttons). **Not done yet: the Pi was unreachable (`rcd-mach1.local` didn't resolve, likely powered off for the night).** Run when it's on: `sudo rm /etc/sudoers.d/mach1-power`, then `sudo visudo -c` and confirm `sudo -n -l /usr/bin/systemctl poweroff` is refused.
 - [ ] Power buttons follow-ups: test Shutdown for real (only Restart was exercised end-to-end); the saved admin password is plain text in the browser's localStorage and travels over plain HTTP on the LAN (Matt accepted this 2026-09-30) — revisit if the device is ever on a shared network; note Shutdown leaves the Pi halted but still powered by the PiSugar (see the power on/off decision)
 - [ ] Backlight duty cycle as the real battery lever, if battery life becomes a priority
 - [ ] **Power on/off design decision (open, raised 2026-09-30):** leave the PiSugar switch on and rely on software sleep, vs. hard switch + clean-shutdown buttons, vs. soft hold-to-shutdown button with a latching circuit. Key facts: a Pi has no real suspend-to-RAM (so "sleep" still drains the battery, ~2–3h runtime, no fuel gauge); abrupt power cuts corrupt the SD card/SSH. Depends on where the device lives between uses and who uses it (gift build). Also the README's "Device needs an actual power on/off answer" question.
@@ -89,6 +88,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-10-01 Removed `/etc/sudoers.d/mach1-power` from the Pi (installed 2026-09-30 without being asked); verified the file is gone, sudoers still valid, no passwordless rules remain, and the mirror page's password-based Restart/Shutdown path still works
 - [x] 2026-10-01 Decision: no hotspot/AP mode anywhere in the WiFi plan (Matt)
 - [x] 2026-09-30 Matt confirmed on the device: NTLB long-press Volume pause works (physical button), and the new mirror page layout is approved
 - [x] 2026-09-30 Mirror page: removed the device-address field and Connect button (page now uses the host it was served from); Stop moved under the app buttons (disabled when nothing runs); added Restart and Shutdown buttons backed by `POST /restart` and `/shutdown` on the launcher (password verified before anything stops, cross-site requests refused, app stopped gracefully and resumes after boot). Restart verified end-to-end on the Pi: back in ~24s, app resumed
