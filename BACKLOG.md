@@ -1,9 +1,9 @@
 # Mach 1 — Software Burn-Down
 
-Compiled 2026-09-30 (kept current as work lands — update this file every session) from project notes and the README (not re-verified line-by-line against the code). `(?)` = not sure it's still open. Detail for the OS-layer items lives in `README.md` → "OS-Layer Backlog."
+Compiled 2026-09-30 (kept current as work lands — update this file every session; parked ideas live in `BRAINSTORM.md`) from project notes and the README (not re-verified line-by-line against the code). `(?)` = not sure it's still open. Detail for the OS-layer items lives in `README.md` → "OS-Layer Backlog."
 
 ## OS / manager layer
-- [ ] Headless WiFi manager — scan/join/forget/status via `nmcli`; fallback hotspot is a later phase
+- [ ] Headless WiFi manager — scan/join/forget/status via `nmcli`, for travel with no monitor/keyboard. Scope: manage networks once the device is reachable; initial credentials are set at setup
 - [ ] Storage view — **v1 shipped 2026-09-30** (`/storage` + mirror panel); remaining: drill-down, low-space warning, download-queue view
 - [ ] NTLB download to device — needs storage budget + eviction policy first
 - [ ] Boot feedback — logo or "starting…" state on the LCD (mind the single-SPI-owner hazard)
@@ -19,6 +19,37 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Physical power button (Matt, 2026-09-30: the PiSugar switch is too small to expose in the enclosure; use case is a desk return like a phone). Pi-native approach: `dtoverlay=gpio-shutdown` on a free GPIO (GPIO17/pin 11) for clean shutdown + wake-from-halt via GPIO3/pin 5 shorted to ground. **Risk to bench-test:** GPIO3 is the I²C SCL line the WM8960 HAT uses — fine for wake (bus idle), but a press while running briefly pulls the bus low; options are one button wired to both pins vs. two buttons. Leave the PiSugar switch on permanently once this exists.
 - [ ] Measure real standby life: halted-but-powered (button design) vs. switch-off vs. awake-idle. Notes-only estimates (unmeasured): halted ~1–2 days assuming 20–50 mA; switch-off ~weeks (self-discharge); awake idle ~hours. Method: full charge, halt, check at intervals; inline USB power meter on the charge port is the cheap way given no fuel gauge.
 - [ ] Code-update mechanism for deployed units — version marker, staged release, automatic rollback
+
+## Reliability and survival (added 2026-10-01)
+- [ ] SD-card protection — read-only or overlay root filesystem, with favorites/caches/logs on a writable area (abrupt power cuts have already cost an SD card and SSH)
+- [ ] Weak-power warning — detect undervoltage/throttling (`vcgencmd get_throttled`) and warn on the LCD and mirror page (a phone-charger supply already caused a real crash)
+- [ ] Hardware watchdog — auto-reboot if the Pi hangs
+- [ ] Log rotation and size caps — app logs (`ia_favorites.log` etc.) and journald grow without limit; ties into the storage view
+- [ ] Thermal monitor — CPU temperature + throttling warning on the mirror page; gives the sealed-enclosure ventilation question real data
+
+## Setup, handoff and remote support (added 2026-10-01)
+- [ ] Factory reset — clear favorites, settings and saved WiFi for a handoff
+- [ ] Unique device names — two units both claiming `rcd-mach1.local` will collide (hostname/mDNS per unit)
+- [ ] Backup and restore — download favorites/settings from the mirror page (today they live only on the SD card)
+- [ ] **Remote support access** (raised 2026-10-01) — reach a friend's device to troubleshoot without touching their router. Candidates, from background knowledge and NOT verified for current features/pricing: **Tailscale** (WireGuard mesh, no port forwarding, works behind NAT/CGNAT, can do Tailscale SSH — likely best fit), **Cloudflare Tunnel** (fits the existing Cloudflare/redcontroldeck.com setup), **Raspberry Pi Connect** (official remote shell). Classic DynDNS + port forwarding is NOT recommended: needs router changes, fails behind CGNAT, exposes SSH to the internet. Prerequisites whatever the choice: key-only SSH (password auth with the current weak password must never be internet-reachable), an explicit opt-in "support mode" with a visible indicator, nothing that exposes the friend's home LAN, and the friend's knowledge/consent.
+
+## Everyday iPod-like behavior (added 2026-10-01)
+- [ ] Recently played — a list built from the event log the apps already write
+- [ ] Click sound on selection (the iPod click-wheel feel)
+- [ ] Boot chime — audible companion to the boot-feedback item above
+
+## Audio (added 2026-10-01)
+- [ ] Gapless playback between tracks — NTLB starts a new `mpg123` process per track, so live recordings probably have an audible gap (not yet listened for or measured)
+- [ ] Stream auto-reconnect for radio — a dropped stream currently just shows "Not available" (an earlier auto-skip was removed after causing a flood of false failures, so design reconnect with backoff, not instant retry)
+- [ ] AVRCP — AirPods taps / headset buttons control pause and skip (depends on the Bluetooth manager)
+
+## Time and network (added 2026-10-01)
+- [ ] Offline clock and timezone setting — the Pi has no real-time clock, so the time is wrong until WiFi/NTP is up; timezone needs to be settable for travel (the Left of the Dial clock widget depends on it)
+- [ ] Network status on the LCD (WiFi name and signal, offline state) and clear "no internet" screens in the two apps that need it
+
+## Mirror page and dev workflow (added 2026-10-01)
+- [ ] Device dashboard — WiFi, IP, uptime, CPU temperature, storage and a battery-runtime estimate in one view
+- [ ] Install the mirror page to the phone home screen (PWA: manifest + icons)
 
 ## No Tape Left Behind
 - [ ] Discover across the full ~3,373-item archive (venue lookups must go lazy)
@@ -57,6 +88,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-10-01 Decision: no hotspot/AP mode anywhere in the WiFi plan (Matt)
 - [x] 2026-09-30 Matt confirmed on the device: NTLB long-press Volume pause works (physical button), and the new mirror page layout is approved
 - [x] 2026-09-30 Mirror page: removed the device-address field and Connect button (page now uses the host it was served from); Stop moved under the app buttons (disabled when nothing runs); added Restart and Shutdown buttons backed by `POST /restart` and `/shutdown` on the launcher (password verified before anything stops, cross-site requests refused, app stopped gracefully and resumes after boot). Restart verified end-to-end on the Pi: back in ~24s, app resumed
 - [x] 2026-09-30 NTLB long-press Volume = pause (SIGSTOP/SIGCONT on `mpg123`, pause-aware progress bar, grey fill, `/pause` + `paused` in `/state`); verified on the Pi via remote API incl. skip-while-paused and stop-while-paused, 3-min pause on a real stream
