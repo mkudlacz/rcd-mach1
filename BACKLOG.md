@@ -7,7 +7,7 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 - [ ] Storage view — card capacity, used space, per-app breakdown (prerequisite for downloads)
 - [ ] NTLB download to device — needs storage budget + eviction policy first
 - [ ] Boot feedback — logo or "starting…" state on the LCD (mind the single-SPI-owner hazard)
-- [ ] 3.5mm jack listening — drive the `Headphone` ALSA control (apps only set `Speaker`), output chooser, **expose the jack in the enclosure** (decided 2026-09-30); rewrite the stale "No 3.5mm jack in v1" README lines
+- [ ] 3.5mm jack listening — drive the `Headphone` ALSA control (apps only set `Speaker`), output chooser, **expose the jack in the enclosure** (decided 2026-09-30)
 - [ ] Bluetooth audio-out manager — likely needs a new audio layer (PipeWire or similar)
 
 ## Reliability and power
@@ -25,7 +25,6 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 ## Pocket Protest
 - [ ] Chapter-jump seeking (Tier 2; `Player.seek()` already exists)
 - [ ] Ongoing metadata enrichment — low-confidence / `needs_review` dates are real gaps in a personal archive
-- [ ] Fix stale "NOT YET RUN ON REAL HARDWARE" docstring in `pocket_protest.py`
 - [ ] Content pipeline folder has no git repo; metadata copy to the deployed app is manual
 
 ## Left of the Dial (`station_browser.py`)
@@ -54,6 +53,7 @@ Compiled 2026-09-30 from project notes and the README (not re-verified line-by-l
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-09-30 Stale docs fixed: `pocket_protest.py` "NOT YET RUN" docstring; "No 3.5mm jack in v1" claims in README (x2) and `site/spec-sheet.html`
 - [x] 2026-09-30 Boot autostart (systemd units enabled; launcher resumes last app), `Restart=on-failure`, dead launcher prototypes removed
 - [x] Separator convention (`·` in lists, `|` in breadcrumbs) applied to all three apps (2026-09-24)
 - [x] 2" panel 320px width — confirmed in use by all three apps (Matt, 2026-09-30)

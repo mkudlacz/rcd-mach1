@@ -10,12 +10,11 @@ mirror_viewer.html works against this app unmodified. Deploy this file,
 core.py, render.py, episodes.json, favorites.json, audio/, and artwork/
 together in one directory on the Pi.
 
-NOT YET RUN ON REAL HARDWARE — built by reading ia_favorites.py's proven
-patterns, not by testing against an LCD/encoders (none available while
-building this). Everything in core.py (navigation, playback, favorites) was
-tested for real on a Mac, and render.py's actual pixel output was checked via
-mac_mirror.py's preview. Treat this file's hardware wiring specifically as a
-well-grounded first pass, not a verified one.
+Confirmed running on real Pi hardware (LCD, encoders, audio) — per Matt,
+2026-09-30, stable for over a week. It was first built by reading
+ia_favorites.py's proven patterns before any hardware was on hand; core.py
+was tested on a Mac and render.py's pixel output checked via mac_mirror.py's
+preview, then the hardware wiring was verified live on the device.
 
 Four listening modes at the treetop: By Date, By Show/Era, Shuffle,
 Favorites (Matt, 2026-09-20). Each episode is one whole file — there's no
