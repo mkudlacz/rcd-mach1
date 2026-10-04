@@ -131,8 +131,15 @@ def tick_progress():
     if session.screen != core.SCREEN_PLAYING or session.playing_ep is None:
         progress_timer = None
         return
-    if not backlight_asleep:
-        draw_now_playing()
+    # Draws unconditionally, backlight asleep or not — matches
+    # ia_favorites.py's tick_progress(), which never had this check.
+    # mirror.wrap()'s should_push already gates the real SPI/LCD push by
+    # itself; skipping the draw up here instead also skipped the
+    # mirror.png write, which is what left the mirror stale during
+    # playback while the physical screen was asleep (Matt, 2026-10-04 —
+    # confirmed station_browser.py and ia_favorites.py stayed synced,
+    # this app didn't, even with an episode actively playing).
+    draw_now_playing()
     progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
     progress_timer.daemon = True
     progress_timer.start()
@@ -162,8 +169,9 @@ scroll_timer = None
 def tick_scroll():
     global scroll_timer
     scroll_timer = None
-    if backlight_asleep:
-        return
+    # No backlight_asleep check, same reasoning as tick_progress() above —
+    # drawing (and therefore mirror.png) shouldn't stop just because the
+    # real LCD push is being skipped by mirror.wrap()'s should_push gate.
     if session.screen == core.SCREEN_PLAYING:
         draw_now_playing()  # re-arms itself above if still needed
     else:
