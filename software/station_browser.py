@@ -2209,6 +2209,7 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/volume_up": volume_up,
         "/volume_down": volume_down,
         "/mute": toggle_mute,
+        "/wake": wake_backlight,
         "/kill": remote_kill,
     }
 
