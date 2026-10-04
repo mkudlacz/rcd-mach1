@@ -439,7 +439,26 @@ TAPE_SPINDLE_R = 10       # the smaller, whiter inner circle the teeth ring
 TAPE_TOOTH_COUNT = 3
 TAPE_TOOTH_LEN = 5        # how far a tooth pokes past the spindle, must stay inside TAPE_HUB_R
 TAPE_TOOTH_WIDTH = 3
-TAPE_SPIN_DEG_PER_SEC = 6  # slow — one full turn/minute; only the spindle+teeth spin, not the hub disc
+TAPE_SPIN_DEG_PER_SEC = 6  # baseline rate for an all-the-way-empty reel (r=TAPE_HUB_R) — see _reel_angular_velocity
+TAPE_SPIN_MAX_DT = 2.0  # clamp a long gap between draws so unpausing/resuming never shows a catch-up jump
+
+_reel_angle_left = 0.0
+_reel_angle_right = 0.0
+_reel_last_tick = None
+
+
+def _reel_angular_velocity(side_frac):
+    """Degrees/sec for a reel whose tape-covered share of the total is
+    side_frac (0=empty hub only, 1=full). Real cassette physics: linear
+    tape speed past the playback head is constant, so angular velocity is
+    inversely proportional to the reel's current radius — a nearly-empty
+    reel spins visibly faster than a nearly-full one. Matt, 2026-10-04:
+    "make the rotation of the hub more consistent with the speed of an
+    actual cassette tape." Calibrated so an empty reel (r=TAPE_HUB_R) spins
+    at exactly TAPE_SPIN_DEG_PER_SEC, same visual speed as before this
+    change for the extreme case; a full reel spins slower in proportion."""
+    r = math.sqrt(TAPE_HUB_R ** 2 + side_frac * (TAPE_MAX_R ** 2 - TAPE_HUB_R ** 2))
+    return TAPE_SPIN_DEG_PER_SEC * TAPE_HUB_R / r
 
 
 def draw_tape_reels(draw, cx_left, cx_right, cy, frac):
@@ -481,8 +500,24 @@ def draw_tape_reels(draw, cx_left, cx_right, cy, frac):
     # the cos/sin formula below reads as clockwise on screen — so counting
     # down is what actually looks counter-clockwise. Confirmed by rendering
     # consecutive frames and checking tooth motion, not just derived.
-    spin_angle = -(time.time() * TAPE_SPIN_DEG_PER_SEC) % 360
-    for cx, side_frac in ((cx_left, 1 - frac), (cx_right, frac)):
+    #
+    # Each reel keeps its own persistent angle (physically-accurate speeds
+    # differ per side once frac != 0.5) and advances it by real elapsed
+    # time since the last draw — frozen entirely while paused, so the tape
+    # visibly "stops" instead of just slowing with the rest of the UI.
+    # Matt, 2026-10-04: "make the rotation 'stop' when playback is paused."
+    # _reel_last_tick is refreshed every call regardless of pause state, so
+    # the first draw after unpausing sees a normal small dt, not one big
+    # catch-up jump covering the whole paused duration.
+    global _reel_angle_left, _reel_angle_right, _reel_last_tick
+    now = time.time()
+    if _reel_last_tick is not None and not paused:
+        dt = max(0.0, min(now - _reel_last_tick, TAPE_SPIN_MAX_DT))
+        _reel_angle_left = (_reel_angle_left - _reel_angular_velocity(1 - frac) * dt) % 360
+        _reel_angle_right = (_reel_angle_right - _reel_angular_velocity(frac) * dt) % 360
+    _reel_last_tick = now
+
+    for cx, side_frac, spin_angle in ((cx_left, 1 - frac, _reel_angle_left), (cx_right, frac, _reel_angle_right)):
         r = math.sqrt(TAPE_HUB_R ** 2 + side_frac * (TAPE_MAX_R ** 2 - TAPE_HUB_R ** 2))
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=outer_color)
         draw.ellipse([cx - TAPE_HUB_R, cy - TAPE_HUB_R, cx + TAPE_HUB_R, cy + TAPE_HUB_R], fill=hub_color)
