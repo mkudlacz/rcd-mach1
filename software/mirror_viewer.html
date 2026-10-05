@@ -78,8 +78,9 @@
     <div id="launcherStatus">checking…</div>
     <div class="launcher-row">
       <button data-start="station_browser">▶ Left of the Dial</button>
-      <button data-start="ia_favorites">▶ No Tape Left Behind</button>
+      <button data-start="ia_favorites">▶ Chicago Tape Guy</button>
       <button data-start="pocket_protest">▶ This Is a Pocket Protest</button>
+      <button data-start="system_selector">▶ System Selector</button>
     </div>
     <button id="stopAppBtn" disabled>⏹ Stop</button>
     <div id="runningPanel" hidden>
@@ -187,7 +188,7 @@ const runningLabel = document.getElementById('runningLabel');
 const logBox = document.getElementById('logBox');
 const startButtons = document.querySelectorAll('[data-start]');
 const stopAppBtn = document.getElementById('stopAppBtn');
-const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'No Tape Left Behind', pocket_protest: 'This Is a Pocket Protest', system_selector: 'System Selector' };
+const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'Chicago Tape Guy', pocket_protest: 'This Is a Pocket Protest', system_selector: 'System Selector' };
 
 let powerPending = null; // 'restart' | 'shutdown' while one is in flight
 

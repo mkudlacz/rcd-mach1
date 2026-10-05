@@ -65,18 +65,25 @@ def inter(size, weight=400, opsz=32):
     return font
 
 
-font_title = inter(22, weight=500)
-font_row = inter(19, weight=500)
-font_row_sel = inter(22, weight=700)
+font_tile = inter(17, weight=700)
 
 # Launcher's own app keys (launcher_server.py's APPS dict) paired with the
 # on-device label — kept in sync by hand, same as mirror_viewer.html's
-# button labels elsewhere in this project.
+# button labels elsewhere in this project. Full proper names, not
+# shorthand (Matt, 2026-10-05): "This Is a Pocket Protest" in full;
+# "Chicago Tape Guy" — a deliberate rename from "No Tape Left Behind",
+# which is the name of the Internet Archive upload effort/collection,
+# not the app — Matt prefers naming it after Aadam Jacobs, the
+# collection's archivist, as musicians and club folks knew him. Add a
+# ("WiFi Settings", "wifi_setup") entry here once that app exists — the
+# grid below sizes itself to however many entries MENU has, no other
+# code needs to change.
 MENU = [
-    ("Station Tuner", "station_browser"),
-    ("No Tape Left Behind", "ia_favorites"),
-    ("Pocket Protest", "pocket_protest"),
+    ("Left of the Dial", "station_browser"),
+    ("Chicago Tape Guy", "ia_favorites"),
+    ("This Is a Pocket Protest", "pocket_protest"),
 ]
+GRID_COLS = 2
 
 BACKLIGHT_ON_DUTY = 70
 BACKLIGHT_SLEEP_SECONDS = 20  # same idle window as the other apps
@@ -100,48 +107,82 @@ def show(canvas):
     disp.ShowImage(canvas.rotate(90, expand=True))
 
 
-def truncate_to_width(draw, text, font, max_width):
-    if draw.textlength(text, font=font) <= max_width:
-        return text
-    while text and draw.textlength(text + "…", font=font) > max_width:
-        text = text[:-1]
-    return text + "…"
-
-
-def draw_frame_border(draw):
-    draw.rounded_rectangle([(6, 6), (SCREEN_W - 6, 240 - 6)], radius=14, outline=BORDER_COLOR, width=2)
+def line_height(font):
+    ascent, descent = font.getmetrics()
+    return ascent + descent
 
 
 def current_index():
     return browse_enc.steps % len(MENU)
 
 
+def wrap_text(draw, text, font, max_width):
+    """Greedy word-wrap, not a fixed line count — tile labels range from
+    one word ("Guy") to four ("This Is a Pocket Protest"), and a fixed
+    layout would either waste space or overflow depending which."""
+    words = text.split()
+    lines = []
+    cur = ""
+    for word in words:
+        trial = (cur + " " + word).strip()
+        if draw.textlength(trial, font=font) <= max_width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def render():
+    """No header/divider frame on this screen at all (Matt, 2026-10-05:
+    "present the selector page without the standard header/divider
+    format") — every other app's list/menu screen has one, this
+    deliberately doesn't. Just a grid of tiles, scrolled in reading order
+    (left to right, row by row) by the Browse encoder — a true 2D cursor
+    isn't possible from one rotary input, so the linear encoder position
+    maps directly onto grid position via row/col math, same idea as
+    every other screen's `browse_enc.steps % len(items)`, just drawn in
+    two dimensions instead of a vertical list. Selected tile: solid gold
+    fill, black text — the exact same gold/black highlight every other
+    screen's selected row already uses, just applied to a filled tile
+    instead of a filled row."""
     if shutting_down:
         return
     with display_lock:
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
-        draw_frame_border(draw)
-        draw.text((PAD, PAD), "SELECT APP", font=font_title, fill=GOLD)
 
         idx = current_index()
-        row_h = 34
-        list_top = 64
-        inner_w = SCREEN_W - 2 * PAD
+        n = len(MENU)
+        rows = (n + GRID_COLS - 1) // GRID_COLS
+        margin = 20
+        gap = 14
+        tile_w = (SCREEN_W - 2 * margin - (GRID_COLS - 1) * gap) / GRID_COLS
+        tile_h = (240 - 2 * margin - (rows - 1) * gap) / rows
+
         for i, (label, _) in enumerate(MENU):
-            row_y = list_top + i * row_h
+            row, col = divmod(i, GRID_COLS)
+            x0 = margin + col * (tile_w + gap)
+            y0 = margin + row * (tile_h + gap)
+            x1, y1 = x0 + tile_w, y0 + tile_h
             is_sel = (i == idx)
-            font = font_row_sel if is_sel else font_row
-            text = truncate_to_width(draw, label, font, inner_w)
             if is_sel:
-                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h - 4)], fill=GOLD)
+                draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, fill=GOLD)
                 color = BG
             else:
+                draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, outline=BORDER_COLOR, width=2)
                 color = DIM
-            _, top, _, bottom = draw.textbbox((0, 0), text, font=font)
-            text_y = row_y + (row_h - 4 - (bottom - top)) / 2 - top
-            draw.text((PAD, text_y), text, font=font, fill=color)
+            inner_pad = 10
+            lines = wrap_text(draw, label, font_tile, tile_w - 2 * inner_pad)
+            line_h = line_height(font_tile)
+            block_h = len(lines) * line_h
+            text_y = y0 + (tile_h - block_h) / 2
+            for line in lines:
+                w = draw.textlength(line, font=font_tile)
+                draw.text((x0 + (tile_w - w) / 2, text_y), line, font=font_tile, fill=color)
+                text_y += line_h
         show(canvas)
 
 
