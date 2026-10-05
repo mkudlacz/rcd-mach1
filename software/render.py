@@ -409,11 +409,11 @@ def get_artwork_image(ep, size=(92, 92)):
 
 
 def list_title(session):
-    # Treetop says "BROWSE", not the app's own name — station_browser.py's
-    # convention (Matt, 2026-09-20: confirmed real, checked the code rather
-    # than trust memory — it's top-left there too, not top-right).
+    # Treetop says the app's own name, mixed case (Matt, 2026-10-05) —
+    # was "BROWSE", matching station_browser.py's old convention, which
+    # itself switched to its own app name the same day.
     if session.screen == core.SCREEN_TREETOP:
-        return "BROWSE"
+        return "This Is a Pocket Protest"
     if session.screen == core.SCREEN_DISCOVER_MENU:
         return "DISCOVER"
     if session.screen == core.SCREEN_SHOW_LIST:

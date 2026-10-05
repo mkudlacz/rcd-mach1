@@ -359,6 +359,8 @@ font_call = inter(52, weight=800)
 font_call2 = inter(34, weight=800)  # detail view's smaller header call sign
 font_freq = inter(20, weight=600)
 font_org = inter(22, weight=500)
+font_treetop_title = inter(22, weight=800)  # the root menu's own title (app name, mixed case) — bolder
+                                             # than font_org's other list titles (Discover, Starred)
 font_city = inter(18, weight=400)
 font_meta = inter(15, weight=400)
 font_status = inter(16, weight=600)
@@ -1008,7 +1010,7 @@ def station_row_label(s):
     return label + " ★" if s["call"] in favorite_calls else label
 
 
-def draw_menu_list(title, items, idx, label_fn):
+def draw_menu_list(title, items, idx, label_fn, title_font=None):
     """iPod-style list — separators drawn first, gold highlight on top of
     them (not notched by a separator showing through its bottom edge, the
     same bug already caught and fixed once on ia_favorites.py's list),
@@ -1020,7 +1022,7 @@ def draw_menu_list(title, items, idx, label_fn):
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
-        draw.text((PAD, PAD), title[:26], font=font_org, fill=GOLD)
+        draw.text((PAD, PAD), title[:26], font=title_font or font_org, fill=GOLD)
 
         if not items:
             show(canvas)
@@ -1209,7 +1211,8 @@ def render():
         draw_card()
     elif mode == MODE_TREETOP:
         items = treetop_items()
-        draw_menu_list("BROWSE", items, browse_enc.steps % len(items), treetop_label)
+        draw_menu_list("Left of the Dial", items, browse_enc.steps % len(items), treetop_label,
+                       title_font=font_treetop_title)
     elif mode == MODE_BROWSE:
         title, _ = active_browse_list
         items = current_station_list()

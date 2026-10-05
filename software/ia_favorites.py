@@ -1173,7 +1173,7 @@ def draw_list():
         draw_frame_border(draw)
 
         if level == LEVEL_TREETOP:
-            title = "BROWSE"  # matches station_browser.py's / Pocket Protest's own treetop title
+            title = "Chicago Tape Guy"  # the app's own name, mixed case (Matt, 2026-10-05) — was "BROWSE"
         elif level == LEVEL_DISCOVER_MENU:
             title = "DISCOVER"
         elif level == LEVEL_ARTIST_LETTERS:
