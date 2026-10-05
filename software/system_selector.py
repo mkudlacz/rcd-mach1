@@ -21,7 +21,8 @@ List style restored 2026-10-05 after a brief tile-grid detour (see git
 history commits d65c919/ed2b1d1 for that version — Matt: "i don't like
 the Tiles at the moment... save that code and then return to the prior
 list") — same list idiom every other screen already uses, titled
-"Listen" instead of a generic "SELECT APP"."""
+"LISTEN" instead of a generic "SELECT APP" — same all-caps, bold-weight
+title convention every other menu screen's "BROWSE"/"DISCOVER" uses."""
 import os
 import sys
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
@@ -71,7 +72,7 @@ def inter(size, weight=400, opsz=32):
     return font
 
 
-font_title = inter(22, weight=500)
+font_title = inter(24, weight=800)  # matches ia_favorites.py's treetop title weight — bold, like every other menu screen's "BROWSE"/"DISCOVER"
 font_row = inter(19, weight=500)
 font_row_sel = inter(22, weight=700)
 
@@ -135,7 +136,7 @@ def render():
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
-        draw.text((PAD, PAD), "Listen", font=font_title, fill=GOLD)
+        draw.text((PAD, PAD), "LISTEN", font=font_title, fill=GOLD)
 
         idx = current_index()
         row_h = 34
