@@ -35,6 +35,7 @@ APPS = {
     "ia_favorites": os.path.join(HOME, "ia_favorites.py"),
     "pocket_protest": os.path.join(HOME, "pocket_protest.py"),
 }
+BOOT_CHIME_PATH = os.path.join(HOME, "boot_chime.mp3")
 LAUNCHER_PORT = 8002
 
 current_proc = None
@@ -72,6 +73,15 @@ def load_last_app():
             return json.load(f).get("last_app")
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+def play_boot_chime():
+    """Fire-and-forget — same mpg123 the three apps already use for
+    playback, just not tracked/waited-on anywhere (this process has no
+    reason to care when it finishes or whether it's still running)."""
+    if os.path.exists(BOOT_CHIME_PATH):
+        subprocess.Popen(["mpg123", "-q", BOOT_CHIME_PATH],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def running_app_name():
@@ -361,6 +371,7 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = http.server.ThreadingHTTPServer(("0.0.0.0", LAUNCHER_PORT), LauncherHandler)
     print(f"Mach 1 launcher listening on :{LAUNCHER_PORT}")
+    play_boot_chime()
     # Resume whatever was last running — only if nothing's already running
     # (e.g. this launcher restarting on its own, with an app it didn't
     # start still up) and only if there's actually a recorded last app
