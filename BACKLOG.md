@@ -4,8 +4,9 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 
 ## OS / manager layer
 - [ ] WiFi setup + manager (`wifi_setup.py`, one app, not yet built) — **full spec drafted 2026-10-05, see `README.md` → "On-Device WiFi Setup"**: on-device scan/join via two encoders (arcade high-score-style password entry), auto-launched by `launcher_server.py` at boot when nothing's associated, also launchable on demand for ongoing management. Replaces the separate "first-run" item below — one app covers both.
-- [ ] Storage view — **v1 shipped 2026-09-30** (`/storage` + mirror panel); remaining: drill-down, low-space warning, download-queue view
-- [ ] NTLB download to device — needs storage budget + eviction policy first
+- [ ] Tools app *(logged 2026-10-05, Matt — "backlog the tools app idea")*. A System Selector list/tile entry bundling device-level utilities — WiFi management and an on-device storage view were the two named. Deliberately NOT scoped as a single build yet: `wifi_setup.py` doesn't exist and there's no on-device storage view at all today (storage is mirror-only, see below) — building a wrapper screen before either real piece exists means designing navigation for nothing. Recommended path: once `wifi_setup.py` ships, it becomes its own System Selector entry directly ("WiFi Settings," not a generic wrapper); treat on-device storage browsing as a separate, later question — the mirror's panel already covers that need today.
+- [ ] Storage view — **v1 shipped 2026-09-30** (`/storage` + mirror panel); remaining: drill-down, low-space warning, download-queue view, and whether it ever needs an on-device home (see Tools app above)
+- [ ] Chicago Tape Guy download to device — needs storage budget + eviction policy first
 - [ ] Boot feedback — logo or "starting…" state on the LCD (mind the single-SPI-owner hazard)
 - [ ] 3.5mm jack listening — drive the `Headphone` ALSA control (apps only set `Speaker`), output chooser, **expose the jack in the enclosure** (decided 2026-09-30)
 - [ ] Bluetooth audio-out manager — likely needs a new audio layer (PipeWire or similar)
