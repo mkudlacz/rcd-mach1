@@ -65,7 +65,13 @@ def inter(size, weight=400, opsz=32):
     return font
 
 
-font_tile = inter(17, weight=700)
+# Largest-first — _fit_tile_text() below picks the biggest one that both
+# fits the tile and gives a reasonably balanced line break, so a short
+# label ("Chicago Tape Guy") renders bigger than a long one ("This Is a
+# Pocket Protest") rather than everything sharing one compromise size.
+TILE_FONT_SIZES = [21, 19, 17, 15, 13]
+tile_fonts = {size: inter(size, weight=700) for size in TILE_FONT_SIZES}
+TILE_INNER_PAD = 10
 
 # Launcher's own app keys (launcher_server.py's APPS dict) paired with the
 # on-device label — kept in sync by hand, same as mirror_viewer.html's
@@ -116,23 +122,79 @@ def current_index():
     return browse_enc.steps % len(MENU)
 
 
-def wrap_text(draw, text, font, max_width):
-    """Greedy word-wrap, not a fixed line count — tile labels range from
-    one word ("Guy") to four ("This Is a Pocket Protest"), and a fixed
-    layout would either waste space or overflow depending which."""
-    words = text.split()
-    lines = []
-    cur = ""
+def _balanced_wrap(draw, words, font, max_width):
+    """Best line-break split of `words` at this font size, or None if no
+    split fits max_width. Exhaustive over every possible set of break
+    points — these labels are at most five words, so brute force
+    (2**(n-1) partitions) is cheap and exact, not an approximation.
+    "Best" = minimizes the spread between the widest and narrowest line
+    (Matt, 2026-10-05: "as full justified as possible" — avoid a short
+    orphan word dangling alone under a long first line), tie-broken
+    toward fuller lines, then fewer lines."""
+    n = len(words)
+    best, best_score = None, None
+    for mask in range(1 << max(0, n - 1)):
+        groups = [[words[0]]]
+        for i in range(1, n):
+            if mask & (1 << (i - 1)):
+                groups.append([words[i]])
+            else:
+                groups[-1].append(words[i])
+        texts = [" ".join(g) for g in groups]
+        widths = [draw.textlength(t, font=font) for t in texts]
+        if max(widths) > max_width:
+            continue
+        score = (max(widths) - min(widths), -min(widths), len(texts))
+        if best_score is None or score < best_score:
+            best_score, best = score, texts
+    return best
+
+
+def _fit_tile_text(draw, label, max_w, max_h):
+    """Pick the largest font size (from TILE_FONT_SIZES) whose best
+    balanced wrap fits both max_w per line and max_h total block
+    height — varies size per tile rather than sharing one compromise
+    size across every label (Matt, 2026-10-05: "vary the text size and
+    line breaks")."""
+    words = label.split()
+    for size in TILE_FONT_SIZES:
+        font = tile_fonts[size]
+        lines = _balanced_wrap(draw, words, font, max_w)
+        if lines is not None and len(lines) * line_height(font) <= max_h:
+            return lines, font
+    # Fallback for a pathologically long future label: smallest size,
+    # greedy wrap even if it overflows a bit — better than rendering
+    # nothing at all.
+    font = tile_fonts[TILE_FONT_SIZES[-1]]
+    lines, cur = [], ""
     for word in words:
         trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=font) <= max_width or not cur:
+        if draw.textlength(trial, font=font) <= max_w or not cur:
             cur = trial
         else:
             lines.append(cur)
             cur = word
     if cur:
         lines.append(cur)
-    return lines
+    return lines, font
+
+
+# Grid geometry and each tile's (lines, font) are both fully determined by
+# MENU/GRID_COLS, which never change at runtime — computed once here
+# rather than on every render() call. _measure_draw is a throwaway 1x1
+# canvas used only for draw.textlength()/textbbox() measurement, never
+# actually shown.
+GRID_MARGIN = 20
+GRID_GAP = 14
+GRID_ROWS = (len(MENU) + GRID_COLS - 1) // GRID_COLS
+TILE_W = (SCREEN_W - 2 * GRID_MARGIN - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS
+TILE_H = (240 - 2 * GRID_MARGIN - (GRID_ROWS - 1) * GRID_GAP) / GRID_ROWS
+
+_measure_draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+TILE_CACHE = [
+    _fit_tile_text(_measure_draw, label, TILE_W - 2 * TILE_INNER_PAD, TILE_H - 2 * TILE_INNER_PAD)
+    for label, _ in MENU
+]
 
 
 def render():
@@ -155,18 +217,11 @@ def render():
         draw = ImageDraw.Draw(canvas)
 
         idx = current_index()
-        n = len(MENU)
-        rows = (n + GRID_COLS - 1) // GRID_COLS
-        margin = 20
-        gap = 14
-        tile_w = (SCREEN_W - 2 * margin - (GRID_COLS - 1) * gap) / GRID_COLS
-        tile_h = (240 - 2 * margin - (rows - 1) * gap) / rows
-
         for i, (label, _) in enumerate(MENU):
             row, col = divmod(i, GRID_COLS)
-            x0 = margin + col * (tile_w + gap)
-            y0 = margin + row * (tile_h + gap)
-            x1, y1 = x0 + tile_w, y0 + tile_h
+            x0 = GRID_MARGIN + col * (TILE_W + GRID_GAP)
+            y0 = GRID_MARGIN + row * (TILE_H + GRID_GAP)
+            x1, y1 = x0 + TILE_W, y0 + TILE_H
             is_sel = (i == idx)
             if is_sel:
                 draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, fill=GOLD)
@@ -174,14 +229,13 @@ def render():
             else:
                 draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, outline=BORDER_COLOR, width=2)
                 color = DIM
-            inner_pad = 10
-            lines = wrap_text(draw, label, font_tile, tile_w - 2 * inner_pad)
-            line_h = line_height(font_tile)
+            lines, font = TILE_CACHE[i]
+            line_h = line_height(font)
             block_h = len(lines) * line_h
-            text_y = y0 + (tile_h - block_h) / 2
+            text_y = y0 + (TILE_H - block_h) / 2
             for line in lines:
-                w = draw.textlength(line, font=font_tile)
-                draw.text((x0 + (tile_w - w) / 2, text_y), line, font=font_tile, fill=color)
+                w = draw.textlength(line, font=font)
+                draw.text((x0 + (TILE_W - w) / 2, text_y), line, font=font, fill=color)
                 text_y += line_h
         show(canvas)
 
