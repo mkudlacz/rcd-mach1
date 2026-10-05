@@ -37,6 +37,7 @@ import time
 import datetime
 import threading
 import http.server
+import urllib.request
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
 from lib import LCD_2inch
 from gpiozero import RotaryEncoder, Button
@@ -437,6 +438,21 @@ def remote_kill():
     os.kill(os.getpid(), signal_module.SIGINT)
 
 
+def launch_system_selector():
+    """Long-press Back (Matt, 2026-10-05) hands off to the on-device
+    System Selector via the same /start/<app> call the mirror page's own
+    app-switch buttons already use — launcher_server.py's start_app()
+    stops whatever it thinks is running (this process) through the same
+    graceful SIGINT path remote_kill() sends itself, then starts
+    system_selector. Falls back to a bare self-exit if the launcher's
+    unreachable, matching station_browser.py's identical helper."""
+    try:
+        req = urllib.request.Request("http://localhost:8002/start/system_selector", method="POST")
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        remote_kill()
+
+
 def control_state():
     ep = session.playing_ep
     highlighted = None
@@ -513,9 +529,11 @@ HOLD_TIME = 0.6  # same threshold station_browser.py's Back long-press uses
 
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1, hold_time=HOLD_TIME)
-back_btn = Button(24, bounce_time=0.15)  # moved from GPIO17 to a dedicated encoder's
+back_btn = Button(24, bounce_time=0.15, hold_time=HOLD_TIME)  # moved from GPIO17 to a dedicated encoder's
                                           # SW terminal, Matt 2026-09-20 — GND+SW only,
-                                          # no CLK/DT wired (rotation unused for Back)
+                                          # no CLK/DT wired (rotation unused for Back).
+                                          # hold_time added 2026-10-05 for the
+                                          # long-press-to-System-Selector gesture.
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_btn = Button(26, bounce_time=0.15, hold_time=HOLD_TIME)
 
@@ -540,7 +558,6 @@ def _on_rotate(delta):
 
 browse_enc.when_rotated_clockwise = lambda: wake_or(lambda: _on_rotate(1))
 browse_enc.when_rotated_counter_clockwise = lambda: wake_or(lambda: _on_rotate(-1))
-back_btn.when_pressed = lambda: wake_or(on_back_pressed)
 vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
 vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
 
@@ -604,6 +621,36 @@ browse_btn.when_held = _on_browse_held
 browse_btn.when_released = _on_browse_released
 vol_btn.when_held = _on_vol_held
 vol_btn.when_released = _on_vol_released
+
+# Back click/hold split (2026-10-05), same shape as Browse/Volume above —
+# short press backs out a level, long press hands off to the System
+# Selector. Doesn't route through wake_or() for the same reason the other
+# two held handlers don't.
+_back_held_fired = False
+
+
+def _on_back_held():
+    global _back_held_fired
+    _back_held_fired = True
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
+    launch_system_selector()
+
+
+def _on_back_released():
+    global _back_held_fired
+    was_held = _back_held_fired
+    _back_held_fired = False
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
+    if not was_held:
+        on_back_pressed()
+
+
+back_btn.when_held = _on_back_held
+back_btn.when_released = _on_back_released
 
 arm_backlight_sleep()
 set_volume(volume)

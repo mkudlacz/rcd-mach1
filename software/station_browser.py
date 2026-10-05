@@ -1971,12 +1971,29 @@ def on_back_short():
 _back_held_fired = False
 
 
+def launch_system_selector():
+    """Hand off to the on-device System Selector (Matt, 2026-10-05: "long
+    press of the BACK button") via the exact same /start/<app> call the
+    mirror page's own app-switch buttons already use — launcher_server.py's
+    start_app() stops whatever it thinks is running (this process) through
+    the same graceful SIGINT path remote_kill() used to send itself, then
+    starts system_selector. No self-exit needed here; asking the launcher
+    for a different app does that for free. Falls back to the old bare
+    self-exit if the launcher's unreachable, so a long-press still does
+    *something* sane rather than silently no-opping."""
+    try:
+        req = urllib.request.Request("http://localhost:8002/start/system_selector", method="POST")
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        remote_kill()
+
+
 def _on_back_held():
-    """Long press of Back: hand the device back to the launcher — the
-    same clean-exit path the mirror's own Stop button uses — rather than
-    the in-app treetop (Matt 2026-09-13: "save the long press of back for
-    getting to the app launcher"). A physical way to switch apps without
-    needing a phone.
+    """Long press of Back: hand the device to the System Selector (Matt
+    2026-09-13: "save the long press of back for getting to the app
+    launcher"; 2026-10-05: wired to an actual on-device selector instead
+    of just exiting to a dead screen). A physical way to switch apps
+    without needing a phone.
 
     Doesn't route through wake_or() — a hold/release is one physical
     gesture split across two gpiozero callbacks sharing _back_held_fired,
@@ -1990,7 +2007,7 @@ def _on_back_held():
     if backlight_asleep or time.time() < backlight_wake_until:
         wake_backlight()
         return
-    remote_kill()
+    launch_system_selector()
 
 
 def _on_back_released():

@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Mach 1 System Selector — the on-device app switcher.
+
+Long-pressing Back in any of the three content apps now hands off here
+instead of just self-exiting to a dead screen (Matt, 2026-10-05: "long
+press of the BACK button"). A small iPod-style list of the three apps;
+selecting one POSTs to launcher_server.py's own /start/<app> endpoint
+(port 8002) — the exact same mechanism the mirror page's own app-switch
+buttons already use, just triggered locally instead of over the LAN.
+start_app() there stops whatever's currently "running" (this process)
+through the same graceful SIGINT path Ctrl+C/the mirror's Stop button
+use, then starts the chosen app — so this file never needs to exit
+itself; asking the launcher to start something else does that for free.
+
+No content, network, or audio logic of its own — this is purely a menu.
+v1 scope, deliberately: no volume control on this screen (every app you
+land in has its own), and WiFi Settings isn't listed yet since
+wifi_setup.py doesn't exist — add it to MENU once it does."""
+import os
+import sys
+sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
+from lib import LCD_2inch
+from PIL import Image, ImageDraw, ImageFont
+from gpiozero import RotaryEncoder, Button
+from signal import pause
+import signal
+import threading
+import datetime
+import time
+import json
+import http.server
+import urllib.request
+
+SOFTWARE_DIR = os.path.dirname(os.path.abspath(__file__))
+FONT_PATH = '/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python/Font/Inter.ttf'
+
+current_input_source = "system"
+
+
+def log_event(event, **fields):
+    entry = {
+        "ts": datetime.datetime.now().isoformat(timespec="seconds"),
+        "event": event,
+        "source": current_input_source,
+        **fields,
+    }
+    print(json.dumps(entry))
+
+
+GOLD = (201, 162, 39)
+BG = (17, 17, 17)
+DIM = (140, 140, 140)
+BORDER_COLOR = (48, 44, 34)
+SCREEN_W = 320
+PAD = 18
+shutting_down = False
+
+
+def inter(size, weight=400, opsz=32):
+    font = ImageFont.truetype(FONT_PATH, size)
+    try:
+        font.set_variation_by_axes([opsz, weight])
+    except Exception:
+        pass
+    return font
+
+
+font_title = inter(22, weight=500)
+font_row = inter(19, weight=500)
+font_row_sel = inter(22, weight=700)
+
+# Launcher's own app keys (launcher_server.py's APPS dict) paired with the
+# on-device label — kept in sync by hand, same as mirror_viewer.html's
+# button labels elsewhere in this project.
+MENU = [
+    ("Station Tuner", "station_browser"),
+    ("No Tape Left Behind", "ia_favorites"),
+    ("Pocket Protest", "pocket_protest"),
+]
+
+BACKLIGHT_ON_DUTY = 70
+BACKLIGHT_SLEEP_SECONDS = 20  # same idle window as the other apps
+
+disp = LCD_2inch.LCD_2inch()
+disp.Init()
+disp.clear()
+disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+# Must exist before mirror.wrap() below — see station_browser.py's
+# identical comment for why (a real crash this project already hit once).
+backlight_asleep = False
+backlight_timer = None
+backlight_wake_until = 0.0
+import mirror
+disp = mirror.wrap(disp, should_push=lambda: not backlight_asleep)
+
+display_lock = threading.Lock()
+
+
+def show(canvas):
+    disp.ShowImage(canvas.rotate(90, expand=True))
+
+
+def truncate_to_width(draw, text, font, max_width):
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    while text and draw.textlength(text + "…", font=font) > max_width:
+        text = text[:-1]
+    return text + "…"
+
+
+def draw_frame_border(draw):
+    draw.rounded_rectangle([(6, 6), (SCREEN_W - 6, 240 - 6)], radius=14, outline=BORDER_COLOR, width=2)
+
+
+def current_index():
+    return browse_enc.steps % len(MENU)
+
+
+def render():
+    if shutting_down:
+        return
+    with display_lock:
+        canvas = Image.new("RGB", (SCREEN_W, 240), BG)
+        draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+        draw.text((PAD, PAD), "SELECT APP", font=font_title, fill=GOLD)
+
+        idx = current_index()
+        row_h = 34
+        list_top = 64
+        inner_w = SCREEN_W - 2 * PAD
+        for i, (label, _) in enumerate(MENU):
+            row_y = list_top + i * row_h
+            is_sel = (i == idx)
+            font = font_row_sel if is_sel else font_row
+            text = truncate_to_width(draw, label, font, inner_w)
+            if is_sel:
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h - 4)], fill=GOLD)
+                color = BG
+            else:
+                color = DIM
+            _, top, _, bottom = draw.textbbox((0, 0), text, font=font)
+            text_y = row_y + (row_h - 4 - (bottom - top)) / 2 - top
+            draw.text((PAD, text_y), text, font=font, fill=color)
+        show(canvas)
+
+
+def launch_selected():
+    name = MENU[current_index()][1]
+    try:
+        req = urllib.request.Request(f"http://localhost:8002/start/{name}", method="POST")
+        urllib.request.urlopen(req, timeout=5)
+        log_event("selector_launch", app=name)
+    except Exception as e:
+        log_event("selector_launch_failed", app=name, error=str(e))
+
+
+def cancel_backlight_sleep():
+    global backlight_timer
+    if backlight_timer is not None:
+        backlight_timer.cancel()
+        backlight_timer = None
+
+
+def sleep_backlight():
+    global backlight_asleep, backlight_timer
+    backlight_timer = None
+    backlight_asleep = True
+    disp.bl_DutyCycle(0)
+    log_event("backlight_sleep")
+
+
+def arm_backlight_sleep():
+    global backlight_timer
+    cancel_backlight_sleep()
+    backlight_timer = threading.Timer(BACKLIGHT_SLEEP_SECONDS, sleep_backlight)
+    backlight_timer.daemon = True
+    backlight_timer.start()
+
+
+def wake_backlight():
+    global backlight_asleep, backlight_wake_until
+    backlight_asleep = False
+    backlight_wake_until = time.time() + 0.3
+    disp.bl_DutyCycle(BACKLIGHT_ON_DUTY)
+    render()
+    arm_backlight_sleep()
+    log_event("backlight_wake")
+
+
+def wake_or(action):
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
+    action()
+    arm_backlight_sleep()
+
+
+def on_rotate():
+    render()
+
+
+def on_click():
+    launch_selected()
+
+
+browse_enc = RotaryEncoder(5, 6, max_steps=0)
+browse_btn = Button(12, bounce_time=0.1)
+browse_enc.when_rotated = lambda: wake_or(on_rotate)
+browse_btn.when_pressed = lambda: wake_or(on_click)
+
+# No Back-button handling in this app at all — this screen is already the
+# top of the device's navigation stack (that's exactly how you got here),
+# so there's nowhere for either a short or long press to usefully go.
+
+# Remote control, for the mirror viewer page — same shape as the other
+# three apps' control API so mirror_viewer.html needs no app-specific
+# code. Volume/mute are no-ops here (this screen has no audio of its own)
+# rather than 404s, so the mirror's shared buttons don't error out while
+# this app happens to be the one running.
+CONTROL_PORT = 8001
+
+
+def remote_next():
+    browse_enc.steps += 1
+    render()
+
+
+def remote_prev():
+    browse_enc.steps -= 1
+    render()
+
+
+def remote_select():
+    launch_selected()
+
+
+def remote_back():
+    pass
+
+
+def remote_noop():
+    pass
+
+
+def control_state():
+    return {"level": "selector", "highlighted": MENU[current_index()][0]}
+
+
+class ControlHandler(http.server.BaseHTTPRequestHandler):
+    ACTIONS = {
+        "/next": remote_next,
+        "/prev": remote_prev,
+        "/select": remote_select,
+        "/back": remote_back,
+        "/volume_up": remote_noop,
+        "/volume_down": remote_noop,
+        "/mute": remote_noop,
+        "/wake": wake_backlight,
+    }
+
+    def _send_json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/state":
+            self._send_json(200, control_state())
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        global current_input_source
+        action = self.ACTIONS.get(self.path)
+        if action is None:
+            self._send_json(404, {"error": "not found"})
+            return
+        current_input_source = "remote"
+        action()
+        current_input_source = "system"
+        self._send_json(200, control_state())
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+
+def start_control_server():
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", CONTROL_PORT), ControlHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+render()
+start_control_server()
+arm_backlight_sleep()
+print("System Selector: turn to choose an app, press to launch it.")
+
+try:
+    pause()
+except KeyboardInterrupt:
+    pass
+finally:
+    shutting_down = True
+    disp.module_exit()

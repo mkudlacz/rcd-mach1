@@ -834,12 +834,15 @@ browse_btn = Button(12, bounce_time=0.1)
 
 # WM8960 HAT's spare "Custom buttons" pin (GPIO17 / physical pin 11) — a real
 # dedicated Back button, not a timing hack on Browse's own click anymore.
-back_btn = Button(24, bounce_time=0.15)  # moved from GPIO17 to a dedicated encoder's
+# hold_time=HOLD_TIME (added 2026-10-05) drives the long-press-to-System-
+# Selector gesture — see _on_back_held below; this app never had it wired
+# before now (unlike station_browser.py, which already had its own).
+HOLD_TIME = 0.6  # same long-press threshold as pocket_protest.py / station_browser.py — moved up from near vol_btn so back_btn can use it too
+back_btn = Button(24, bounce_time=0.15, hold_time=HOLD_TIME)  # moved from GPIO17 to a dedicated encoder's
                                           # SW terminal, Matt 2026-09-20 — GND+SW only,
                                           # no CLK/DT wired (rotation unused for Back)
 
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
-HOLD_TIME = 0.6  # same long-press threshold as pocket_protest.py / station_browser.py
 vol_btn = Button(26, bounce_time=0.15, hold_time=HOLD_TIME)
 
 volume = 50  # logical scale default — same real loudness as the old raw-75 default
@@ -1803,9 +1806,9 @@ def wake_backlight():
 def wake_or(action):
     """Every real input handler routes through here instead of being
     wired to its action directly — see station_browser.py's wake_or()
-    for the full reasoning. No held/released special-casing needed here
-    the way station_browser.py's Back button needed — this app's
-    back_btn is a plain when_pressed, no hold-to-exit gesture wired."""
+    for the full reasoning. back_btn's long-press (System Selector
+    hand-off) and vol_btn's long-press (pause) both skip this wrapper
+    deliberately — see their own held/released handlers below for why."""
     global backlight_wake_until, current_input_source
     if backlight_asleep:
         wake_backlight()
@@ -2372,6 +2375,21 @@ def remote_back():
     on_back_pressed()
 
 
+def launch_system_selector():
+    """Long-press Back (Matt, 2026-10-05) hands off to the on-device
+    System Selector via the same /start/<app> call the mirror page's own
+    app-switch buttons already use — launcher_server.py's start_app()
+    stops whatever it thinks is running (this process) through the same
+    graceful SIGINT path remote_kill() sends itself, then starts
+    system_selector. Falls back to a bare self-exit if the launcher's
+    unreachable, matching station_browser.py's identical helper."""
+    try:
+        req = urllib.request.Request("http://localhost:8002/start/system_selector", method="POST")
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        remote_kill()
+
+
 def remote_kill():
     """Same self-signal pattern already used for launcher.py's exit-to-
     launcher gesture (hold-5s Back) — a background HTTP-handler thread
@@ -2493,7 +2511,35 @@ def start_control_server():
 
 browse_enc.when_rotated = lambda: wake_or(on_rotate)
 browse_btn.when_pressed = lambda: wake_or(on_browse_pressed)
-back_btn.when_pressed = lambda: wake_or(on_back_pressed)
+# Back click/hold split (2026-10-05), same shape as vol_btn's below: a
+# hold/release is one physical gesture split across two gpiozero
+# callbacks sharing _back_held_fired. _on_back_held skips wake_or()
+# deliberately (mirrors station_browser.py) — waking the backlight
+# consumes the gesture on its own, same "swallow one input to wake"
+# rule used everywhere else, so a long-press that arrives asleep only
+# wakes the screen rather than also launching the selector blind.
+_back_held_fired = False
+
+
+def _on_back_held():
+    global _back_held_fired
+    _back_held_fired = True
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+        return
+    launch_system_selector()
+
+
+def _on_back_released():
+    global _back_held_fired
+    was_held = _back_held_fired
+    _back_held_fired = False
+    if not was_held:
+        wake_or(on_back_pressed)
+
+
+back_btn.when_held = _on_back_held
+back_btn.when_released = _on_back_released
 vol_enc.when_rotated_clockwise = lambda: wake_or(volume_up)
 vol_enc.when_rotated_counter_clockwise = lambda: wake_or(volume_down)
 # Volume click: short press = mute, long press (HOLD_TIME) = pause. Same
