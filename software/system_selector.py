@@ -15,7 +15,13 @@ itself; asking the launcher to start something else does that for free.
 No content, network, or audio logic of its own — this is purely a menu.
 v1 scope, deliberately: no volume control on this screen (every app you
 land in has its own), and WiFi Settings isn't listed yet since
-wifi_setup.py doesn't exist — add it to MENU once it does."""
+wifi_setup.py doesn't exist — add it to MENU once it does.
+
+List style restored 2026-10-05 after a brief tile-grid detour (see git
+history commits d65c919/ed2b1d1 for that version — Matt: "i don't like
+the Tiles at the moment... save that code and then return to the prior
+list") — same list idiom every other screen already uses, titled
+"Listen" instead of a generic "SELECT APP"."""
 import os
 import sys
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
@@ -65,31 +71,24 @@ def inter(size, weight=400, opsz=32):
     return font
 
 
-# Largest-first — _fit_tile_text() below picks the biggest one that both
-# fits the tile and gives a reasonably balanced line break, so a short
-# label ("Chicago Tape Guy") renders bigger than a long one ("This Is a
-# Pocket Protest") rather than everything sharing one compromise size.
-TILE_FONT_SIZES = [21, 19, 17, 15, 13]
-tile_fonts = {size: inter(size, weight=700) for size in TILE_FONT_SIZES}
-TILE_INNER_PAD = 10
+font_title = inter(22, weight=500)
+font_row = inter(19, weight=500)
+font_row_sel = inter(22, weight=700)
 
 # Launcher's own app keys (launcher_server.py's APPS dict) paired with the
 # on-device label — kept in sync by hand, same as mirror_viewer.html's
-# button labels elsewhere in this project. Full proper names, not
-# shorthand (Matt, 2026-10-05): "This Is a Pocket Protest" in full;
-# "Chicago Tape Guy" — a deliberate rename from "No Tape Left Behind",
-# which is the name of the Internet Archive upload effort/collection,
-# not the app — Matt prefers naming it after Aadam Jacobs, the
-# collection's archivist, as musicians and club folks knew him. Add a
-# ("WiFi Settings", "wifi_setup") entry here once that app exists — the
-# grid below sizes itself to however many entries MENU has, no other
-# code needs to change.
+# button labels elsewhere in this project. Full proper names (Matt,
+# 2026-10-05): "This Is a Pocket Protest" in full; "Chicago Tape Guy" —
+# renamed from "No Tape Left Behind", which is the Internet Archive
+# upload effort/collection's name, not the app's — Matt prefers naming
+# it after Aadam Jacobs, the collection's archivist, as musicians and
+# club folks knew him. Add a ("WiFi Settings", "wifi_setup") entry here
+# once that app exists.
 MENU = [
     ("Left of the Dial", "station_browser"),
     ("Chicago Tape Guy", "ia_favorites"),
     ("This Is a Pocket Protest", "pocket_protest"),
 ]
-GRID_COLS = 2
 
 BACKLIGHT_ON_DUTY = 70
 BACKLIGHT_SLEEP_SECONDS = 20  # same idle window as the other apps
@@ -113,130 +112,48 @@ def show(canvas):
     disp.ShowImage(canvas.rotate(90, expand=True))
 
 
-def line_height(font):
-    ascent, descent = font.getmetrics()
-    return ascent + descent
+def truncate_to_width(draw, text, font, max_width):
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    while text and draw.textlength(text + "…", font=font) > max_width:
+        text = text[:-1]
+    return text + "…"
+
+
+def draw_frame_border(draw):
+    draw.rounded_rectangle([(6, 6), (SCREEN_W - 6, 240 - 6)], radius=14, outline=BORDER_COLOR, width=2)
 
 
 def current_index():
     return browse_enc.steps % len(MENU)
 
 
-def _balanced_wrap(draw, words, font, max_width):
-    """Best line-break split of `words` at this font size, or None if no
-    split fits max_width. Exhaustive over every possible set of break
-    points — these labels are at most five words, so brute force
-    (2**(n-1) partitions) is cheap and exact, not an approximation.
-    "Best" = minimizes the spread between the widest and narrowest line
-    (Matt, 2026-10-05: "as full justified as possible" — avoid a short
-    orphan word dangling alone under a long first line), tie-broken
-    toward fuller lines, then fewer lines."""
-    n = len(words)
-    best, best_score = None, None
-    for mask in range(1 << max(0, n - 1)):
-        groups = [[words[0]]]
-        for i in range(1, n):
-            if mask & (1 << (i - 1)):
-                groups.append([words[i]])
-            else:
-                groups[-1].append(words[i])
-        texts = [" ".join(g) for g in groups]
-        widths = [draw.textlength(t, font=font) for t in texts]
-        if max(widths) > max_width:
-            continue
-        score = (max(widths) - min(widths), -min(widths), len(texts))
-        if best_score is None or score < best_score:
-            best_score, best = score, texts
-    return best
-
-
-def _fit_tile_text(draw, label, max_w, max_h):
-    """Pick the largest font size (from TILE_FONT_SIZES) whose best
-    balanced wrap fits both max_w per line and max_h total block
-    height — varies size per tile rather than sharing one compromise
-    size across every label (Matt, 2026-10-05: "vary the text size and
-    line breaks")."""
-    words = label.split()
-    for size in TILE_FONT_SIZES:
-        font = tile_fonts[size]
-        lines = _balanced_wrap(draw, words, font, max_w)
-        if lines is not None and len(lines) * line_height(font) <= max_h:
-            return lines, font
-    # Fallback for a pathologically long future label: smallest size,
-    # greedy wrap even if it overflows a bit — better than rendering
-    # nothing at all.
-    font = tile_fonts[TILE_FONT_SIZES[-1]]
-    lines, cur = [], ""
-    for word in words:
-        trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=font) <= max_w or not cur:
-            cur = trial
-        else:
-            lines.append(cur)
-            cur = word
-    if cur:
-        lines.append(cur)
-    return lines, font
-
-
-# Grid geometry and each tile's (lines, font) are both fully determined by
-# MENU/GRID_COLS, which never change at runtime — computed once here
-# rather than on every render() call. _measure_draw is a throwaway 1x1
-# canvas used only for draw.textlength()/textbbox() measurement, never
-# actually shown.
-GRID_MARGIN = 20
-GRID_GAP = 14
-GRID_ROWS = (len(MENU) + GRID_COLS - 1) // GRID_COLS
-TILE_W = (SCREEN_W - 2 * GRID_MARGIN - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS
-TILE_H = (240 - 2 * GRID_MARGIN - (GRID_ROWS - 1) * GRID_GAP) / GRID_ROWS
-
-_measure_draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-TILE_CACHE = [
-    _fit_tile_text(_measure_draw, label, TILE_W - 2 * TILE_INNER_PAD, TILE_H - 2 * TILE_INNER_PAD)
-    for label, _ in MENU
-]
-
-
 def render():
-    """No header/divider frame on this screen at all (Matt, 2026-10-05:
-    "present the selector page without the standard header/divider
-    format") — every other app's list/menu screen has one, this
-    deliberately doesn't. Just a grid of tiles, scrolled in reading order
-    (left to right, row by row) by the Browse encoder — a true 2D cursor
-    isn't possible from one rotary input, so the linear encoder position
-    maps directly onto grid position via row/col math, same idea as
-    every other screen's `browse_enc.steps % len(items)`, just drawn in
-    two dimensions instead of a vertical list. Selected tile: solid gold
-    fill, black text — the exact same gold/black highlight every other
-    screen's selected row already uses, just applied to a filled tile
-    instead of a filled row."""
     if shutting_down:
         return
     with display_lock:
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
+        draw_frame_border(draw)
+        draw.text((PAD, PAD), "Listen", font=font_title, fill=GOLD)
 
         idx = current_index()
+        row_h = 34
+        list_top = 64
+        inner_w = SCREEN_W - 2 * PAD
         for i, (label, _) in enumerate(MENU):
-            row, col = divmod(i, GRID_COLS)
-            x0 = GRID_MARGIN + col * (TILE_W + GRID_GAP)
-            y0 = GRID_MARGIN + row * (TILE_H + GRID_GAP)
-            x1, y1 = x0 + TILE_W, y0 + TILE_H
+            row_y = list_top + i * row_h
             is_sel = (i == idx)
+            font = font_row_sel if is_sel else font_row
+            text = truncate_to_width(draw, label, font, inner_w)
             if is_sel:
-                draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, fill=GOLD)
+                draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h - 4)], fill=GOLD)
                 color = BG
             else:
-                draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=12, outline=BORDER_COLOR, width=2)
                 color = DIM
-            lines, font = TILE_CACHE[i]
-            line_h = line_height(font)
-            block_h = len(lines) * line_h
-            text_y = y0 + (TILE_H - block_h) / 2
-            for line in lines:
-                w = draw.textlength(line, font=font)
-                draw.text((x0 + (TILE_W - w) / 2, text_y), line, font=font, fill=color)
-                text_y += line_h
+            _, top, _, bottom = draw.textbbox((0, 0), text, font=font)
+            text_y = row_y + (row_h - 4 - (bottom - top)) / 2 - top
+            draw.text((PAD, text_y), text, font=font, fill=color)
         show(canvas)
 
 
@@ -304,9 +221,23 @@ browse_btn = Button(12, bounce_time=0.1)
 browse_enc.when_rotated = lambda: wake_or(on_rotate)
 browse_btn.when_pressed = lambda: wake_or(on_click)
 
-# No Back-button handling in this app at all — this screen is already the
-# top of the device's navigation stack (that's exactly how you got here),
-# so there's nowhere for either a short or long press to usefully go.
+# Back button (2026-10-05, closing a real gap Matt caught): this screen
+# has nowhere to back out TO — it's the top of the device's navigation
+# stack — so Back has no normal action here. But every other screen
+# treats Back as a universal wake command (pressing it while the
+# backlight's asleep always just wakes the screen, never fires the
+# normal action), and this screen had no Back handling at all before
+# now, breaking that universality. Wired for wake-only; a press while
+# already awake is a deliberate no-op.
+back_btn = Button(24, bounce_time=0.15)
+
+
+def on_back_pressed():
+    if backlight_asleep or time.time() < backlight_wake_until:
+        wake_backlight()
+
+
+back_btn.when_pressed = on_back_pressed
 
 # Remote control, for the mirror viewer page — same shape as the other
 # three apps' control API so mirror_viewer.html needs no app-specific
