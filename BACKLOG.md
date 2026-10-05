@@ -3,7 +3,7 @@
 Compiled 2026-09-30 (kept current as work lands — update this file every session; parked ideas live in `BRAINSTORM.md`) from project notes and the README (not re-verified line-by-line against the code). `(?)` = not sure it's still open. Detail for the OS-layer items lives in `README.md` → "OS-Layer Backlog."
 
 ## OS / manager layer
-- [ ] Headless WiFi manager — scan/join/forget/status via `nmcli`, for travel with no monitor/keyboard. Can be driven **on the device or through a browser** (Matt, 2026-10-01); the first connection is covered by the first-run WiFi setup spec below
+- [ ] WiFi setup + manager (`wifi_setup.py`, one app, not yet built) — **full spec drafted 2026-10-05, see `README.md` → "On-Device WiFi Setup"**: on-device scan/join via two encoders (arcade high-score-style password entry), auto-launched by `launcher_server.py` at boot when nothing's associated, also launchable on demand for ongoing management. Replaces the separate "first-run" item below — one app covers both.
 - [ ] Storage view — **v1 shipped 2026-09-30** (`/storage` + mirror panel); remaining: drill-down, low-space warning, download-queue view
 - [ ] NTLB download to device — needs storage budget + eviction policy first
 - [ ] Boot feedback — logo or "starting…" state on the LCD (mind the single-SPI-owner hazard)
@@ -27,7 +27,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Thermal monitor — CPU temperature + throttling warning on the mirror page; gives the sealed-enclosure ventilation question real data
 
 ## Setup, handoff and remote support (added 2026-10-01)
-- [ ] **First-run WiFi setup — spec needed** (Matt, 2026-10-01). Premise: connecting to WiFi is one of the first things anyone does after first boot out of the box, and two of the three apps need internet. Matt: WiFi setup and management can be **on the device or through a browser**. No hotspot assumed. The spec has to answer: through what channel do credentials reach a device with no peripherals and no network yet? Note the tension: a **browser path needs the device already reachable on a network**, so for a true first run the browser can't be the first step on its own — that case needs the on-device path (LCD + encoders: pick a network from a scan, enter the password with an encoder character picker), a Bluetooth handoff from a phone, or credentials pre-seeded on the SD card before the device is handed over; the browser covers ongoing management afterward. Also to specify: what the device shows while unconfigured (ties to the boot-feedback and network-status items), and how this relates to the WiFi manager (manager = ongoing management; this = the first connection). Draft the flow starting from Matt's own picture of the first minute out of the box.
+- [x] First-run WiFi setup spec — **drafted 2026-10-05**, folded into the WiFi setup + manager item above (one on-device app covers both first connection and ongoing management; see `README.md`). Bluetooth handoff / SD-card-preseeded credentials remain the documented fallback for the friend-handoff case, not spec'd further.
 - [ ] Factory reset — clear favorites, settings and saved WiFi for a handoff
 - [ ] Unique device names — two units both claiming `rcd-mach1.local` will collide (hostname/mDNS per unit)
 - [ ] Backup and restore — download favorites/settings from the mirror page (today they live only on the SD card)
