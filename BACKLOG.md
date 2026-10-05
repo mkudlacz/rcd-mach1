@@ -76,12 +76,14 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Dedupe shared playback/locking code across the three apps (the same race fix has landed in several files)
 
 ## Hardware and enclosure
-- [ ] Enclosure material and method (being decided)
-- [ ] Speaker driver — 2" square vs. 3" Dayton (leaning 3")
-- [ ] Knob material — ABS choice not reconciled with the design language
-- [ ] Thermal / ventilation — heatsink + perforated rear panel; one vented panel enough?
+- [x] Enclosure material and method — **decided 2026-10-05:** Matt moved the hardware into the cabinet of a vintage radio he got at Goodwill a few years ago; "fits pretty well." Details (which radio, what's reused, what was cut) not yet recorded
+- [ ] **Document the radio build** — which radio, what's kept from the original (speaker? dial? knobs? cabinet), what was cut/added, photos. The README's enclosure section ("Solid Wood, Layered Construction — under reconsideration") and the walnut-centered `site/` pages (component-templates, open-questions, index) are now stale and need a deliberate rewrite once the details are in — sweep all of them, don't just relabel
+- [ ] Re-check against the real cabinet: how the jack, the new power button, the PiSugar charge port, the screen window, and vents are (or will be) exposed
+- [ ] Speaker driver — 2" square vs. 3" Dayton (leaning 3") — re-evaluate: the radio may have its own speaker or a fixed opening
+- [ ] Knob material — ABS choice not reconciled with the design language — re-evaluate: reuse the radio's original knobs/dial?
+- [ ] Thermal / ventilation — heatsink + perforated rear panel; one vented panel enough? — re-evaluate: an old radio cabinet may already be vented (check the thermal monitor reading in the real enclosure)
 - [ ] Real 3.3V power splitter or breadboard (replaces the doubled-Dupont trick)
-- [ ] Enclosure cutout for the 3.5mm jack
+- [ ] Expose the 3.5mm jack in the radio cabinet
 
 ## Housekeeping
 - [x] Git remote / off-machine backup (2026-09-30)
