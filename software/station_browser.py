@@ -366,6 +366,7 @@ font_widget_big = inter(24, weight=700)
 font_widget_suffix = inter(12, weight=700)  # AM/PM, 50% of font_widget_big
 font_widget_small = inter(13, weight=400)
 font_local_time = inter(40, weight=800)
+font_local_time_suffix = inter(20, weight=700)  # AM/PM, 50% of font_local_time — same ratio as font_widget_suffix
 font_row = inter(19, weight=500)       # menu/browse list, unselected row
 font_row_sel = inter(22, weight=700)   # menu/browse list, highlighted row
 font_row_now_playing = inter(19, weight=700)  # Now Playing row at rest — same size as font_row, just bold
@@ -973,6 +974,10 @@ def draw_card():
         device_now = datetime.datetime.now()
         b_hour = device_now.strftime("%I").lstrip("0")
         b_big = f"{b_hour}:{device_now.strftime('%M')}"
+        b_suffix = device_now.strftime("%p")  # Matt, 2026-10-05: add a subscript AM/PM to the
+                                               # local-time widget — it never had one (Section A's
+                                               # sunset/weather widget already does, via draw_widget_box's
+                                               # big_suffix param; this is the same idea applied here)
 
         widget_y = CONTENT_TOP + 107
         widget_h = 53
@@ -987,7 +992,10 @@ def draw_card():
             radius=8, outline=WIDGET_BORDER_COLOR, width=1,
         )
         b_text_w = draw.textlength(b_big, font=font_local_time)
-        draw.text((section_b_x + section_b_w - b_text_w - 10, widget_y + 3), b_big, font=font_local_time, fill=WHITE)
+        suffix_w = draw.textlength(b_suffix, font=font_local_time_suffix)
+        b_start_x = section_b_x + section_b_w - b_text_w - suffix_w - 13 - 10  # 3px gap + suffix width, same as draw_widget_box's big_suffix
+        draw.text((b_start_x, widget_y + 3), b_big, font=font_local_time, fill=WHITE)
+        draw.text((b_start_x + b_text_w + 3, widget_y + 20), b_suffix, font=font_local_time_suffix, fill=WHITE)
 
         show(canvas)
 
