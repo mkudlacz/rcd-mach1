@@ -6,24 +6,36 @@ deployed vs. dev-only, and what looks like leftover prototype code. This is a
 the platform-level design questions still open, see the root `README.md`
 (`## Platform — App Selector & Future Apps` and after).
 
-Last captured: 2026-09-24, against commit `12df4cb`. Regenerate by re-reading the
+Last captured: 2026-10-05, against commit `4f565f7`. Regenerate by re-reading the
 directory rather than trusting this doc once it's been a while — nothing here is
 enforced, and it will drift the same way the root README did before this existed.
 
-## The three apps
+## The apps
 
 | App | On-device name | Entry point | Status |
 |---|---|---|---|
 | Left of the Dial | station tuner | `station_browser.py` | Live, deployed |
 | No Tape Left Behind | IA concert archive | `ia_favorites.py` | Live, deployed |
 | Pocket Protest | podcast archive player | `pocket_protest.py` + `core.py` + `render.py` | Live, deployed, tested on real hardware |
+| System Selector | on-device app switcher | `system_selector.py` | Live, deployed 2026-10-05 — not a content app, see below |
 
-All three are launched through `launcher_server.py` (its `APPS` dict names all
-three by key: `station_browser`, `ia_favorites`, `pocket_protest`), which is what
-`mach1-launcher-server.service` runs at boot. Each app exposes the same shape of
-local HTTP control API (port 8001: `/state`, `/next`, `/prev`, `/select`, `/back`,
-`/volume_up`, `/volume_down`, `/mute`), so `mirror_viewer.html` and the launcher
-can drive any of them without app-specific code.
+The first three are launched through `launcher_server.py` (its `APPS` dict names
+all four by key: `station_browser`, `ia_favorites`, `pocket_protest`,
+`system_selector`), which is what `mach1-launcher-server.service` runs at boot.
+Each exposes the same shape of local HTTP control API (port 8001: `/state`,
+`/next`, `/prev`, `/select`, `/back`, `/volume_up`, `/volume_down`, `/mute`), so
+`mirror_viewer.html` and the launcher can drive any of them without app-specific
+code — `system_selector.py` included, though its `/volume_*`/`/mute` are no-ops
+(it has no audio of its own) and `/state` returns a different, simpler shape
+(`{"level": "selector", "highlighted": <app label>}`).
+
+**`system_selector.py`** is the on-device app switcher (spec'd and shipped
+2026-10-05, see root `README.md` → "Open Questions — Platform Layer"): long-press
+Back in any of the other three hands off here instead of just exiting to a dead
+screen, via the same `/start/<app>` call the mirror page's own buttons use. A
+static iPod-style list, no audio/network/content logic of its own. Doesn't yet
+list WiFi Settings (`wifi_setup.py` isn't built — see "On-Device WiFi Setup" in
+the root README).
 
 Pocket Protest was originally built by pattern-matching `ia_favorites.py`'s
 conventions without an LCD/encoders on hand (its own docstring says as much, and
@@ -70,10 +82,11 @@ Deploy `pocket_protest.py`, `core.py`, `render.py`, `episodes.json`,
 
 - **`mirror.py`** — wraps the LCD driver's `ShowImage` so every real frame also
   gets written to `mirror.png`, viewable over the LAN with no VNC/X11 needed. Used
-  by all three on-device apps.
+  by all four on-device apps (the three content apps plus `system_selector.py`).
 - **`launcher_server.py`** — the real app switcher: HTTP endpoints to start/stop
-  whichever of the three apps, remembers the last-running app across reboots.
-  This is what `mach1-launcher-server.service` runs.
+  whichever app, remembers the last-running app across reboots, plays
+  `boot_chime.mp3` (Matt's own clip) via `mpg123` once at its own startup
+  (2026-10-05). This is what `mach1-launcher-server.service` runs.
 
 ## Removed (2026-09-30)
 
@@ -87,6 +100,7 @@ from git history if ever needed.
 
 | File | Belongs to | Shape |
 |---|---|---|
+| `boot_chime.mp3` | `launcher_server.py` (plays once at its own startup) | ~3.5s clip, Matt's |
 | `stations.json` | Left of the Dial (curated presets) | 15 entries |
 | `stations_all.json` | Left of the Dial (full catalog) | 108 entries |
 | `chibar-venues.json` | Left of the Dial (venue lookups) | dict, 764 entries |

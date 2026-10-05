@@ -36,7 +36,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 ## Everyday iPod-like behavior (added 2026-10-01)
 - [ ] Recently played — a list built from the event log the apps already write
 - [ ] Click sound on selection (the iPod click-wheel feel)
-- [ ] Boot chime — audible companion to the boot-feedback item above
+- [x] Boot chime — **shipped 2026-10-05**: `launcher_server.py` plays `boot_chime.mp3` (Matt's clip) once via `mpg123` at its own startup. Visual boot-feedback item above is still open/separate.
 
 ## Audio (added 2026-10-01)
 - [ ] Gapless playback between tracks — NTLB starts a new `mpg123` process per track, so live recordings probably have an audible gap (not yet listened for or measured)
@@ -88,6 +88,8 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] If SSH fails after a power cut: check host keys (`journalctl -u ssh -b`, `sudo ssh-keygen -A`)
 
 ## Closed
+- [x] 2026-10-05 On-device System Selector shipped (`system_selector.py`) — long-press Back in any app hands off to it via the same `/start/<app>` the mirror page already uses; ia_favorites.py and pocket_protest.py never had Back long-press wired at all before this. Verified via the control API (launch, navigate, select, hand-off back); physical GPIO hold-time trigger not yet confirmed by Matt's hands.
+- [x] 2026-10-05 Boot chime shipped — `launcher_server.py` plays `boot_chime.mp3` once at its own startup
 - [x] 2026-10-01 Removed `/etc/sudoers.d/mach1-power` from the Pi (installed 2026-09-30 without being asked); verified the file is gone, sudoers still valid, no passwordless rules remain, and the mirror page's password-based Restart/Shutdown path still works
 - [x] 2026-10-01 Decision: no hotspot/AP mode anywhere in the WiFi plan (Matt)
 - [x] 2026-09-30 Matt confirmed on the device: NTLB long-press Volume pause works (physical button), and the new mirror page layout is approved
