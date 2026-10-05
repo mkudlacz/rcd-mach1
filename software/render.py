@@ -519,19 +519,6 @@ def draw_list(session):
             text_y = row_y + (row_h - line_height(font_item)) / 2
             draw.text((PAD, text_y), label, font=font_item, fill=DIM)
 
-        # Resume-progress indicator — a thin gold sliver along the bottom
-        # of an episode row with a saved resume point (Matt, 2026-10-05:
-        # "use a visual cue but be prepared to pull it"). Isolated here
-        # on purpose: delete this one block to pull the whole visual
-        # without touching the row layout/text logic above. Only on
-        # unselected rows — the selected row's background is already
-        # solid gold, so a gold sliver would be invisible on it anyway.
-        if session.screen == core.SCREEN_EPISODE_LIST and not is_sel:
-            frac = session.resume_fraction(items[i]["id"])
-            if frac is not None:
-                bar_y = row_y + row_h - 2
-                draw.line([(PAD, bar_y), (PAD + frac * inner_w, bar_y)], fill=GOLD, width=2)
-
     # No more "Playing: X" here (Matt, 2026-09-24) — that information now
     # lives only in the treetop's own "Now Playing" row.
     return canvas

@@ -42,7 +42,6 @@ ARTWORK_ROOT = os.environ.get("POCKET_PROTEST_ARTWORK_ROOT", os.path.join(APP_DI
 # data). ia_favorites.py's equivalent file got the same treatment (ia_favorite_shows.json).
 FAVORITES_PATH = os.environ.get("POCKET_PROTEST_FAVORITES", os.path.join(APP_DIR, "pocket_protest_favorites.json"))
 CHAPTERS_PATH = os.environ.get("POCKET_PROTEST_CHAPTERS", os.path.join(APP_DIR, "chapters.json"))
-RESUME_PATH = os.environ.get("POCKET_PROTEST_RESUME", os.path.join(APP_DIR, "pocket_protest_resume.json"))
 
 ERA_ORDER = ["The 1st Part", "This is a Pocket Protest", "Emergency Podcast Networx",
              "Pimps of Podcast Vol. 1", "Pimps of Podcast Vol. 1.5"]
@@ -355,56 +354,6 @@ class Favorites:
         return set(self._ids)
 
 
-class ResumePoints:
-    """Persisted {episode_id: elapsed_seconds} — where to pick back up on
-    an episode you stepped away from (Matt, 2026-10-05: "treat an episode
-    of TiaPP like a set that if you leave, you will want to return to in
-    that location"). No separate "did the user reset to 0:00" case —
-    Matt's own simplification: the saved position is just wherever
-    playback currently is, kept continuously up to date by
-    Session.persist_current_position(); the only thing that clears an
-    entry is the episode reaching full natural completion (or never
-    having gotten far enough from either end to be worth remembering —
-    see RESUME_EDGE_SECONDS at the call site). Atomic tmp+rename writes,
-    same pattern as mirror.py/last_app.json — this gets written far more
-    often than favorites.json, so a write landing mid-power-cut matters
-    more here."""
-
-    def __init__(self, path):
-        self.path = path
-        self._points = {}
-        self._load()
-
-    def _load(self):
-        if os.path.exists(self.path):
-            try:
-                with open(self.path) as f:
-                    self._points = json.load(f)
-            except Exception:
-                self._points = {}
-
-    def _save(self):
-        try:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(self._points, f)
-            os.replace(tmp, self.path)
-        except Exception as e:
-            print("Warning: could not write resume points:", e)
-
-    def get(self, ep_id):
-        return self._points.get(ep_id)
-
-    def set(self, ep_id, elapsed_seconds):
-        self._points[ep_id] = round(elapsed_seconds)
-        self._save()
-
-    def clear(self, ep_id):
-        if ep_id in self._points:
-            del self._points[ep_id]
-            self._save()
-
-
 class Player:
     """One subprocess at a time. Same stop-before-start lock and natural-
     end watch-thread pattern as ia_favorites.py's play_track/watch_track/
@@ -466,45 +415,16 @@ class Player:
         except Exception as e:
             print(f"mpv IPC command failed: {e}")
 
-    def play(self, ep, resume_at=None):
-        """resume_at (seconds), when given, both backdates _start_time so
-        elapsed() reports the resumed position immediately — same
-        never-ask-the-process convention seek() uses — and sends mpv an
-        absolute seek once its IPC socket is up. afplay (Mac dev
-        fallback) has no IPC channel, so resume_at is silently a no-op
-        there, same as pause/seek already are."""
+    def play(self, ep):
         with self._lock:
             self._stop_locked()
             self._duration = ep.get("duration_seconds")
-            self._start_time = time.time() - (resume_at or 0)
+            self._start_time = time.time()
             self._paused = False
             self._pause_started_at = None
             self._accumulated_pause = 0.0
             self._proc = self._spawn(audio_path(ep))
             proc = self._proc
-            if resume_at:
-                # mpv's IPC socket isn't necessarily listening the instant
-                # the process spawns. A real bug, not just a theoretical
-                # one: a fixed 0.2s sleep here (this function's first
-                # version) looked fine on screen — elapsed() is backdated
-                # via _start_time regardless, so the displayed time was
-                # always right — but if mpv's socket genuinely wasn't up
-                # yet at 0.2s on a loaded Pi, the seek silently no-ops
-                # (_send_ipc's own fire-and-forget tolerance) and the
-                # episode keeps playing from 0:00 with the screen showing
-                # the resumed time anyway. Poll for the socket file mpv
-                # creates instead of guessing a fixed delay; guards
-                # against a superseding play() in between by checking
-                # identity before sending.
-                ipc_path = self._ipc_path
-
-                def _delayed_seek(proc=proc, resume_at=resume_at, ipc_path=ipc_path):
-                    deadline = time.time() + 3.0
-                    while time.time() < deadline and not os.path.exists(ipc_path):
-                        time.sleep(0.05)
-                    if self._proc is proc:
-                        self._send_ipc(["seek", resume_at, "absolute"])
-                threading.Thread(target=_delayed_seek, daemon=True).start()
         threading.Thread(target=self._watch, args=(proc, ep["id"]), daemon=True).start()
 
     def _watch(self, proc, ep_id):
@@ -600,8 +520,6 @@ class Session:
         self.episodes = load_episodes()
         self.by_id = {e["id"]: e for e in self.episodes}
         self.favorites = Favorites(FAVORITES_PATH)
-        self.resume_points = ResumePoints(RESUME_PATH)
-        self._last_persist_at = 0.0
         self.player = Player(on_natural_end=self._on_natural_end)
 
         self.screen = SCREEN_TREETOP
@@ -674,10 +592,9 @@ class Session:
             idx = ids.index(self.playing_ep["id"])
         except ValueError:
             return
-        self.persist_current_position(force=True)
         next_ep = self.playing_list[(idx + delta) % len(self.playing_list)]
         self.playing_ep = next_ep
-        self.player.play(next_ep, resume_at=self.resume_points.get(next_ep["id"]))
+        self.player.play(next_ep)
 
     def select(self):
         if self.screen == SCREEN_TREETOP:
@@ -770,53 +687,12 @@ class Session:
             return None
         return self.favorites.toggle(self.playing_ep["id"])
 
-    RESUME_EDGE_SECONDS = 15  # too close to either end to be worth remembering
-    RESUME_PERSIST_INTERVAL = 10  # throttle for the periodic (tick-driven) write only
-
-    def persist_current_position(self, force=False):
-        """Save (or clear) the currently-playing episode's resume point.
-        Called with force=True at every point playback is about to move
-        on from this episode (manual skip, auto-advance, explicit stop,
-        app shutdown) so the final position is never lost to a throttle
-        window; called with force=False from the frontend's own
-        once-a-tick progress redraw so a crash or power cut doesn't lose
-        more than ~RESUME_PERSIST_INTERVAL seconds of progress either."""
-        if self.playing_ep is None:
-            return
-        now = time.time()
-        if not force and now - self._last_persist_at < self.RESUME_PERSIST_INTERVAL:
-            return
-        self._last_persist_at = now
-        elapsed = self.player.elapsed()
-        duration = self.playing_ep.get("duration_seconds")
-        if elapsed < self.RESUME_EDGE_SECONDS or (duration and duration - elapsed < self.RESUME_EDGE_SECONDS):
-            self.resume_points.clear(self.playing_ep["id"])
-            return
-        self.resume_points.set(self.playing_ep["id"], elapsed)
-
-    def resume_fraction(self, ep_id):
-        """0-1 progress for the visual cue on a list row, or None if there
-        is no saved resume point for this episode. Isolated on purpose —
-        Matt, 2026-10-05: "use a visual cue but be prepared to pull it" —
-        a frontend can stop calling this without touching the persistence
-        logic above at all."""
-        point = self.resume_points.get(ep_id)
-        if point is None:
-            return None
-        ep = self.by_id.get(ep_id)
-        duration = ep.get("duration_seconds") if ep else None
-        if not duration:
-            return None
-        return max(0.0, min(1.0, point / duration))
-
     def stop_playing(self):
-        self.persist_current_position(force=True)
         self.player.stop()
         self.playing_ep = None
         self.playing_list = None
 
     def shutdown(self):
-        self.persist_current_position(force=True)
         self.player.shutdown()
 
     # ---- internal ----
@@ -890,12 +766,11 @@ class Session:
     def _play_current(self):
         if not self.list_items:
             return
-        self.persist_current_position(force=True)
         ep = self.list_items[self.cursor]
         self.playing_ep = ep
         self.playing_list = list(self.list_items)
         self.screen = SCREEN_PLAYING
-        self.player.play(ep, resume_at=self.resume_points.get(ep["id"]))
+        self.player.play(ep)
 
     def _on_natural_end(self, ep_id):
         """Auto-advance through whatever list was actually playing —
@@ -903,12 +778,6 @@ class Session:
         show's tracks, applied here across a whole listening mode
         ('like a long radio station list', Matt 2026-09-20) rather than
         one show's internal tracklist."""
-        # self.playing_ep is still the episode that just finished — this
-        # clears its resume point via persist_current_position()'s own
-        # near-the-end heuristic (elapsed is ~duration here), same as any
-        # other transition away from it, just always landing in the
-        # "close enough to done" branch rather than the "save it" one.
-        self.persist_current_position(force=True)
         if self.playing_list is None:
             return
         try:
@@ -921,4 +790,4 @@ class Session:
             return
         next_ep = self.playing_list[idx + 1]
         self.playing_ep = next_ep
-        self.player.play(next_ep, resume_at=self.resume_points.get(next_ep["id"]))
+        self.player.play(next_ep)
