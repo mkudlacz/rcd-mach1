@@ -135,6 +135,28 @@ def favorite_stations():
     return [STATIONS_BY_CALL[c] for c in favorite_calls if c in STATIONS_BY_CALL]
 
 
+# Last-station memory (Matt, 2026-10-05: "does the LotD app return you to
+# the station you were listening to? that seems intuitive too" — it
+# didn't; this closes that gap). Simplest of the three resume mechanisms
+# built this session: live radio has no "completion" the way an episode
+# or a track has, so there's nothing to clear — just one call sign,
+# overwritten on every successful tune, same shape as a real radio
+# remembering its last channel.
+LAST_STATION_PATH = os.path.join(SOFTWARE_DIR, "station_browser_last.json")
+try:
+    with open(LAST_STATION_PATH) as f:
+        last_station_call = json.load(f).get("call")
+except (FileNotFoundError, json.JSONDecodeError):
+    last_station_call = None
+
+
+def save_last_station(call):
+    tmp = LAST_STATION_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"call": call}, f)
+    os.replace(tmp, LAST_STATION_PATH)  # atomic, same pattern as launcher_server.py's last_app.json
+
+
 # Geocode cache for Browse/Favorites stations that aren't one of the 15
 # presets (which already ship hand-set lat/lon/timezone in stations.json).
 # Permanent, purely-incremental — a station's city doesn't move, so once
@@ -1612,6 +1634,7 @@ def play_selected():
         tune_timeout_timer.daemon = True
         tune_timeout_timer.start()
         playing_call = call
+        save_last_station(call)
         if revert_timer is not None:
             revert_timer.cancel()
             revert_timer = None
@@ -2281,12 +2304,24 @@ set_volume(volume)
 if len(favorite_calls) > 5:
     playing_list_kind, playing_list_ref = "list", ("STARRED", favorite_stations())
     playing_breadcrumb = ["Starred"]
+# Resume the last station tuned, if it's findable within whichever boot
+# list was just chosen above (Presets, or Starred per the >5-favorites
+# rule) — known limitation: a last station that was only ever reached via
+# All Stations/Discover and isn't itself a preset or favorite won't be
+# found here, so boot falls back to the list's first entry as before,
+# same as today. Covers the common case (presets, or an established
+# favorites habit) without the complexity of generalizing to every list.
+if last_station_call is not None:
+    boot_list = current_station_list()
+    idx = next((i for i, s in enumerate(boot_list) if s.get("call") == last_station_call), None)
+    if idx is not None:
+        browse_enc.steps = idx
 render()
 start_ticker()
 threading.Thread(target=prefetch_all_weather, daemon=True).start()
 threading.Thread(target=prefetch_all_geo, daemon=True).start()
 start_control_server()
-play_selected()  # auto-play the first station on boot — don't make someone nudge the dial to hear anything
+play_selected()  # resumes the last station if found above, else auto-plays the first on boot
 print("Browse: turn to browse, press to favorite. Back: menu. Hold Back: exit to launcher. Ctrl+C to quit.")
 
 try:

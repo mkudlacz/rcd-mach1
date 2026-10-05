@@ -141,6 +141,7 @@ def tick_progress():
     # confirmed station_browser.py and ia_favorites.py stayed synced,
     # this app didn't, even with an episode actively playing).
     draw_now_playing()
+    session.persist_current_position()  # throttled internally (RESUME_PERSIST_INTERVAL) — cheap to call every tick
     progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
     progress_timer.daemon = True
     progress_timer.start()

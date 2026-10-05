@@ -76,14 +76,14 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Dedupe shared playback/locking code across the three apps (the same race fix has landed in several files)
 
 ## Hardware and enclosure
-- [ ] Enclosure material and method — **NOT settled; in a trial (2026-10-05).** Matt moved the hardware into the cabinet of a vintage radio from Goodwill, explicitly *not permanent*: it's to test this form factor and see whether he likes using the device this way — an ongoing process of experimentation. "Fits pretty well" so far. What he's evaluating, and what would end the trial, isn't recorded yet. Photo: `~/Downloads/IMG_1452.HEIC` (interior: LCD cut into the cabinet face, encoders, PiSugar, wiring)
+- [ ] Enclosure material and method — **NOT settled; in a trial (2026-10-05).** Matt moved the hardware into the cabinet of a vintage radio from Goodwill, explicitly *not permanent*: it's to test this form factor and see whether he likes using the device this way — an ongoing process of experimentation. "Fits pretty well" so far. **Testing for (Matt, 2026-10-05):** feel in the hand, sound, and how much he reaches for it — wants it light and portable. **Working so far:** he likes holding it with two hands with the dials and Back button laid out as they are (not verifiable from the interior photo — needs a front/in-hand photo), likes the radio's handle, the speakers mounted easily on the front panel and fit well, and the Pi + PiSugar fit in the space before the vertical inner frame the controls are mounted to. What would end the trial isn't recorded yet. Photo: `~/Downloads/IMG_1452.HEIC` (interior: LCD cut into the cabinet face, encoders, PiSugar, wiring)
 - [ ] **Document the radio trial** — which radio, what's kept from the original (speaker? dial? knobs? cabinet), what was cut/added, what Matt learns from living with it, photos. Since it's an experiment, record it as a trial log, not a final design; the README's enclosure section ("Solid Wood, Layered Construction — under reconsideration") and walnut-centered `site/` pages stay as-is until the trial settles something — then sweep all of them, don't just relabel
 - [ ] Re-check against the trial cabinet: how the jack, the new power button, the PiSugar charge port, the screen window, and vents are (or will be) exposed
 - [ ] Speaker driver — 2" square vs. 3" Dayton (leaning 3") — re-evaluate: the radio may have its own speaker or a fixed opening
 - [ ] Knob material — ABS choice not reconciled with the design language — re-evaluate: reuse the radio's original knobs/dial?
 - [ ] Thermal / ventilation — heatsink + perforated rear panel; one vented panel enough? — re-evaluate: an old radio cabinet may already be vented (check the thermal monitor reading in the real enclosure)
 - [ ] Real 3.3V power splitter or breadboard (replaces the doubled-Dupont trick)
-- [ ] Expose the 3.5mm jack in the radio cabinet
+- [ ] Expose the 3.5mm jack in the radio cabinet (the HAT's jack is visible inside the cabinet in the 2026-10-05 photo — check where it lands against the cabinet wall)
 
 ## Housekeeping
 - [x] Git remote / off-machine backup (2026-09-30)

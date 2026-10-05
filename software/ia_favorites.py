@@ -111,6 +111,67 @@ def starred_shows():
     return sorted((d for d in all_shows if d["identifier"] in STARRED_IDS), key=lambda d: d.get("date") or "")
 
 
+# Resume points — {show identifier: track index} for a show you stepped
+# away from mid-play (Matt, 2026-10-05: "it could just return the user to
+# the beginning of the track that was playing"). Simpler than Pocket
+# Protest's elapsed-seconds version since there's no in-track seek here —
+# just remember which track. No special "did the user navigate back to
+# an earlier track" case either (Matt's own correction: "navigating to
+# any other track" is just normal play, not a reset) — play_track()
+# below saves the current index on every track change, continuously, and
+# the only thing that ever clears an entry is watch_track() reaching the
+# real end of the show with nothing queued after it.
+RESUME_PATH = os.path.join(_SOFTWARE_DIR, "ia_favorites_resume.json")
+
+
+def load_resume_points():
+    try:
+        with open(RESUME_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_resume_points():
+    try:
+        tmp = RESUME_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(RESUME_POINTS, f)
+        os.replace(tmp, RESUME_PATH)
+    except Exception as e:
+        print("Warning: could not write ia_favorites_resume.json:", e)
+
+
+RESUME_POINTS = load_resume_points()
+
+
+def set_resume_point(identifier, track_index):
+    RESUME_POINTS[identifier] = track_index
+    save_resume_points()
+
+
+def get_resume_point(identifier):
+    return RESUME_POINTS.get(identifier)
+
+
+def clear_resume_point(identifier):
+    if identifier in RESUME_POINTS:
+        del RESUME_POINTS[identifier]
+        save_resume_points()
+
+
+def has_resume_point(identifier):
+    """For the visual cue on a Shows-list row (Matt: "use a visual cue
+    but be prepared to pull it") — isolated the same way Pocket Protest's
+    equivalent is, one function to remove. A plain yes/no, not a
+    proportional fraction like Pocket Protest's version: a show's total
+    track count isn't known here without fetching its metadata (unlike
+    Pocket Protest, where duration already lives in the static
+    episodes.json), and fetching metadata for every visible row just to
+    size a sliver isn't worth it for a cue this minor."""
+    return identifier in RESUME_POINTS
+
+
 def artist_of(d):
     artist = d.get("creator") or "Unknown Artist"
     return artist[0] if isinstance(artist, list) else artist
@@ -1253,6 +1314,15 @@ def draw_list():
                 text_y = row_y + (row_h - line_height(font_item)) / 2
                 label = truncate_to_width(draw, label, font_item, inner_w)
                 draw.text((PAD, text_y), label, font=font_item, fill=DIM)
+                # Resume-point indicator — a small gold dot, not a
+                # proportional bar like Pocket Protest's (no cheap way to
+                # know a show's total track count here without fetching
+                # its metadata). Isolated to this one block (Matt: "be
+                # prepared to pull it").
+                if level in (LEVEL_SHOWS, LEVEL_FLAT_LIST) and has_resume_point(items[i]["identifier"]):
+                    r = 4
+                    cx, cy = SCREEN_W - PAD - r, row_y + row_h / 2
+                    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GOLD)
 
         # No more "press to select" / "Playing: X" footer at all here
         # (Matt, 2026-09-24: "get rid of all of the 'press to select'
@@ -1859,6 +1929,12 @@ def watch_track(proc, idx):
             return  # superseded by a manual skip or a new show — not this watcher's call anymore
         should_advance = idx + 1 < len(current_tracks)
         next_queued_show = active_queue.pop(0) if not should_advance and active_queue else None
+        # The show genuinely ended here — last track, nothing queued after
+        # it — so its resume point is stale rather than useful; clear it
+        # now, inside the same lock, consistent with everything else this
+        # function already decides under playback_lock.
+        if not should_advance and next_queued_show is None and selected_show is not None:
+            clear_resume_point(selected_show["identifier"])
     if shutting_down:
         return
     if should_advance:
@@ -1886,6 +1962,8 @@ def play_track(idx):
         paused = False  # a new track always starts playing, even if the last one was paused
         pause_started_at = None
         accumulated_pause = 0.0
+        if selected_show is not None:
+            set_resume_point(selected_show["identifier"], idx)
         log_event("track_change", track=idx + 1, of=len(current_tracks), title=current_tracks[idx]["title"], show=selected_show)
         current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
         threading.Thread(target=watch_track, args=(current_proc, idx), daemon=True).start()
@@ -1933,8 +2011,10 @@ def play_show(d):
     context_phase_start = time.time()
     ensure_day_weather_fresh(date_key)
 
-    browse_enc.steps = 0
-    play_track(0)
+    resume_idx = get_resume_point(d["identifier"])
+    start_idx = resume_idx if resume_idx is not None and resume_idx < len(tracks) else 0
+    browse_enc.steps = start_idx
+    play_track(start_idx)
 
 
 def on_rotate():
