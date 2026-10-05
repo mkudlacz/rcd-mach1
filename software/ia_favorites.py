@@ -144,10 +144,38 @@ def save_resume_points():
 
 RESUME_POINTS = load_resume_points()
 
+# Real bug found 2026-10-05 (Matt: "chicago tape guy hangs when you return
+# to a show with play data — the whole list is frozen"): play_track() —
+# called on *every single detent* while turning Browse to skip through a
+# show's tracks, the app's core "scroll to skip" interaction — used to
+# call set_resume_point() synchronously, writing to disk, *while holding
+# playback_lock*, the same lock watch_track()'s background thread needs.
+# Spin the dial through a 20+ track show and every detent queued a real
+# SD-card write behind that lock — not a true deadlock, but a worsening
+# backlog of lock waits that reads exactly like "frozen, can't do
+# anything." Fixed by debouncing the actual disk write off the hot path
+# entirely: the in-memory dict updates instantly (so get/has_resume_point
+# are always correct immediately), but the write to disk only fires
+# after RESUME_SAVE_DEBOUNCE seconds of no further track changes, on its
+# own thread, never inside playback_lock.
+RESUME_SAVE_DEBOUNCE = 2.0
+_resume_save_timer = None
+
+
+def _flush_resume_save():
+    global _resume_save_timer
+    _resume_save_timer = None
+    save_resume_points()
+
 
 def set_resume_point(identifier, track_index):
+    global _resume_save_timer
     RESUME_POINTS[identifier] = track_index
-    save_resume_points()
+    if _resume_save_timer is not None:
+        _resume_save_timer.cancel()
+    _resume_save_timer = threading.Timer(RESUME_SAVE_DEBOUNCE, _flush_resume_save)
+    _resume_save_timer.daemon = True
+    _resume_save_timer.start()
 
 
 def get_resume_point(identifier):
@@ -155,9 +183,19 @@ def get_resume_point(identifier):
 
 
 def clear_resume_point(identifier):
+    """Not debounced — this only fires once per full show completion
+    (watch_track() reaching the real end with nothing queued after it),
+    nowhere near the hot per-detent path set_resume_point() is on, so an
+    immediate write costs nothing. Also cancels any pending debounced
+    save so a delayed write can't resurrect a track index for a show
+    that just legitimately finished."""
+    global _resume_save_timer
+    if _resume_save_timer is not None:
+        _resume_save_timer.cancel()
+        _resume_save_timer = None
     if identifier in RESUME_POINTS:
         del RESUME_POINTS[identifier]
-        save_resume_points()
+    save_resume_points()
 
 
 def has_resume_point(identifier):
@@ -2664,4 +2702,5 @@ except KeyboardInterrupt:
 finally:
     shutting_down = True  # defense-in-depth for a direct Ctrl+C, not just remote_kill()
     stop_playback()
+    save_resume_points()  # flush any debounced resume-point write (see RESUME_SAVE_DEBOUNCE) before exit
     disp.module_exit()

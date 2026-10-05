@@ -484,12 +484,24 @@ class Player:
             proc = self._proc
             if resume_at:
                 # mpv's IPC socket isn't necessarily listening the instant
-                # the process spawns — a short delay before the seek, same
-                # fire-and-forget tolerance _send_ipc already has for any
-                # failure. Guards against a superseding play() in between
-                # by checking identity before sending.
-                def _delayed_seek(proc=proc, resume_at=resume_at):
-                    time.sleep(0.2)
+                # the process spawns. A real bug, not just a theoretical
+                # one: a fixed 0.2s sleep here (this function's first
+                # version) looked fine on screen — elapsed() is backdated
+                # via _start_time regardless, so the displayed time was
+                # always right — but if mpv's socket genuinely wasn't up
+                # yet at 0.2s on a loaded Pi, the seek silently no-ops
+                # (_send_ipc's own fire-and-forget tolerance) and the
+                # episode keeps playing from 0:00 with the screen showing
+                # the resumed time anyway. Poll for the socket file mpv
+                # creates instead of guessing a fixed delay; guards
+                # against a superseding play() in between by checking
+                # identity before sending.
+                ipc_path = self._ipc_path
+
+                def _delayed_seek(proc=proc, resume_at=resume_at, ipc_path=ipc_path):
+                    deadline = time.time() + 3.0
+                    while time.time() < deadline and not os.path.exists(ipc_path):
+                        time.sleep(0.05)
                     if self._proc is proc:
                         self._send_ipc(["seek", resume_at, "absolute"])
                 threading.Thread(target=_delayed_seek, daemon=True).start()
