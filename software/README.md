@@ -15,7 +15,7 @@ enforced, and it will drift the same way the root README did before this existed
 | App | On-device name | Entry point | Status |
 |---|---|---|---|
 | Left of the Dial | station tuner | `station_browser.py` | Live, deployed |
-| No Tape Left Behind | IA concert archive | `ia_favorites.py` | Live, deployed |
+| Chicago Tape Guy | IA concert archive | `ia_favorites.py` | Live, deployed (renamed 2026-10-05 — "No Tape Left Behind" is the Internet Archive collection/upload effort's name, not the app's; Matt prefers naming it after Aadam Jacobs, the collection's archivist) |
 | Pocket Protest | podcast archive player | `pocket_protest.py` + `core.py` + `render.py` | Live, deployed, tested on real hardware |
 | System Selector | on-device app switcher | `system_selector.py` | Live, deployed 2026-10-05 — not a content app, see below |
 
@@ -106,7 +106,7 @@ from git history if ever needed.
 | `chibar-venues.json` | Left of the Dial (venue lookups) | dict, 764 entries |
 | `chicago-history.json` | Left of the Dial (venue lookups) | dict, 863 entries |
 | `venue-overrides.json` | Left of the Dial (venue lookups) | dict, 23 entries |
-| `ia_favorite_shows.json` | No Tape Left Behind (curated show IDs) | 417 entries |
+| `ia_favorite_shows.json` | Chicago Tape Guy (curated show IDs) | 417 entries |
 | `episodes.json` | Pocket Protest (`core.py`) | 61 entries |
 | `chapters.json` | Pocket Protest (`core.py`) | 26 entries |
 | `pocket_protest_favorites.json` | Pocket Protest | 1 entry so far |

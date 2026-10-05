@@ -51,7 +51,7 @@ Compiled 2026-09-30 (kept current as work lands — update this file every sessi
 - [ ] Device dashboard — WiFi, IP, uptime, CPU temperature, storage and a battery-runtime estimate in one view
 - [ ] Install the mirror page to the phone home screen (PWA: manifest + icons)
 
-## No Tape Left Behind
+## Chicago Tape Guy (was "No Tape Left Behind" — renamed 2026-10-05, see software/README.md)
 - [ ] Discover across the full ~3,373-item archive (venue lookups must go lazy)
 - [ ] Queue treetop item; build a queue/playlist beyond one show
 - [ ] Content tiers — user-built favorites synced from the web app (single vs. multi-user undecided)
