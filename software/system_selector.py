@@ -34,6 +34,7 @@ import threading
 import datetime
 import time
 import json
+import math
 import http.server
 import urllib.request
 
@@ -94,6 +95,16 @@ MENU = [
     ("Left of the Dial", "app", "station_browser"),
     ("Chicago Tape Guy", "app", "ia_favorites"),
     ("This Is a Pocket Protest", "app", "pocket_protest"),
+]
+
+# Settings — reached via the gear in the top-right of the root screen
+# only (Matt, 2026-10-10: "a gear outline to the top row... right
+# justified and when the user scrolled to the last item on the listen
+# list... the next stroll would take them to the gear"), not a normal
+# row in MENU itself — see the gear-as-virtual-last-item handling in
+# current_index()/render()/launch_selected() below. Wifi moved here from
+# its old root-level spot, as its first entry.
+SETTINGS_FOLDER = [
     ("Wifi", "folder", [
         ("Wifi Setup", "app", "wifi_setup"),
     ]),
@@ -104,6 +115,23 @@ MENU = [
 # already at root, where Back has nowhere further to go (same as before
 # folders existed).
 nav_stack = [("LISTEN", MENU)]
+
+
+def at_root():
+    return len(nav_stack) == 1
+
+
+def item_count():
+    """One more than the real item count at root — the extra slot is
+    the gear, navigable by scrolling past the last real row, but never
+    rendered as one (see render())."""
+    n = len(current_items())
+    return n + 1 if at_root() else n
+
+
+def is_gear_selected():
+    return at_root() and current_index() == len(current_items())
+
 
 BACKLIGHT_ON_DUTY = 70
 BACKLIGHT_SLEEP_SECONDS = 20  # same idle window as the other apps
@@ -139,12 +167,31 @@ def draw_frame_border(draw):
     draw.rounded_rectangle([(6, 6), (SCREEN_W - 6, 240 - 6)], radius=14, outline=BORDER_COLOR, width=2)
 
 
+def draw_gear_icon(draw, cx, cy, r, color):
+    """Hand-drawn gear outline — ring body, radiating teeth, a small
+    center hole — no icon font involved. Checked directly first: the
+    Unicode gear glyph (U+2699) renders as a tofu box on this device's
+    Inter.ttf, same no-icon-font convention as the signal bars/lock icon
+    in wifi_setup.py."""
+    tooth_count = 8
+    tooth_len = 3
+    body_r = r - tooth_len
+    draw.ellipse([cx - body_r, cy - body_r, cx + body_r, cy + body_r], outline=color, width=2)
+    for i in range(tooth_count):
+        angle = math.radians(i * 360 / tooth_count)
+        x0, y0 = cx + body_r * math.cos(angle), cy + body_r * math.sin(angle)
+        x1, y1 = cx + r * math.cos(angle), cy + r * math.sin(angle)
+        draw.line([x0, y0, x1, y1], fill=color, width=2)
+    hole_r = max(2, round(body_r * 0.4))
+    draw.ellipse([cx - hole_r, cy - hole_r, cx + hole_r, cy + hole_r], outline=color, width=2)
+
+
 def current_items():
     return nav_stack[-1][1]
 
 
 def current_index():
-    return browse_enc.steps % len(current_items())
+    return browse_enc.steps % item_count()
 
 
 def render():
@@ -156,6 +203,18 @@ def render():
         draw_frame_border(draw)
         title, items = nav_stack[-1]
         draw.text((PAD, PAD), title, font=font_title, fill=GOLD)
+
+        # Settings gear — top-right of the root screen only (Matt,
+        # 2026-10-10), gold when it's the current selection (same
+        # "turns gold when selected" convention as a favorited star or
+        # heart elsewhere in this project), dim otherwise. Scrolling
+        # past the last real row lands here — see item_count()/
+        # is_gear_selected() — rather than it being a normal list row.
+        if at_root():
+            gear_r = 10
+            gear_cx = SCREEN_W - PAD - gear_r
+            gear_cy = PAD + 12
+            draw_gear_icon(draw, gear_cx, gear_cy, gear_r, GOLD if is_gear_selected() else DIM)
 
         idx = current_index()
         row_h = 34
@@ -179,6 +238,11 @@ def render():
 
 
 def launch_selected():
+    if is_gear_selected():
+        nav_stack.append(("SETTINGS", SETTINGS_FOLDER))
+        browse_enc.steps = 0
+        render()
+        return
     label, kind, target = current_items()[current_index()]
     if kind == "folder":
         nav_stack.append((label.upper(), target))
@@ -306,7 +370,8 @@ def remote_noop():
 
 def control_state():
     title, items = nav_stack[-1]
-    return {"level": "selector", "menu": title, "highlighted": items[current_index()][0]}
+    highlighted = "Settings" if is_gear_selected() else items[current_index()][0]
+    return {"level": "selector", "menu": title, "highlighted": highlighted}
 
 
 class ControlHandler(http.server.BaseHTTPRequestHandler):
