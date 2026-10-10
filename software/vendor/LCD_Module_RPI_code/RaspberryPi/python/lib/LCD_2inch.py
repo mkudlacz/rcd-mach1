@@ -183,8 +183,19 @@ class LCD_2inch(lcdconfig.RaspberryPi):
         0-239 of the panel's actual 320, leaving a strip of whatever
         the previous app last drew on screen until the first real
         frame overwrote it. Matching ShowImage's window here clears
-        the whole panel."""
-        _buffer = [0xff]*(self.width * self.height * 2)
+        the whole panel.
+
+        Fill color changed from white to a dark grey the same day, same
+        conversation (Matt: once the geometry fix made the transition a
+        clean full-screen flash instead of a corrupted partial one, he
+        asked "does it have to be white? couldn't it be more like a
+        waiting signal"). RGB565 bytes for a flat (70, 70, 70) grey —
+        dark enough to read as "mid-transition," not an error/blank
+        screen, distinct from both white and every app's near-black
+        background (17, 17, 17). Computed via the same R5G6B5 packing
+        ShowImage() uses: byte1 = (R & 0xF8) | (G >> 5), byte0 =
+        ((G << 3) & 0xE0) | (B >> 3)."""
+        _buffer = [0x42, 0x28] * (self.width * self.height)
         self.SetWindows ( 0, 0, self.width, self.height)
         self.digital_write(self.DC_PIN,True)
         for i in range(0,len(_buffer),4096):
