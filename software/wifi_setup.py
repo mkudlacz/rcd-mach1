@@ -294,16 +294,15 @@ def keyboard_grid(mode):
     return chars + ["CASE", mode_label, "DEL", "OK"]
 
 
-def kb_col():
-    return browse_enc.steps % GRID_COLS
-
-
-def kb_row():
-    return vol_enc.steps % GRID_ROWS
-
-
 def kb_index():
-    return kb_row() * GRID_COLS + kb_col()
+    """Single-axis scroll, Browse only (Matt, 2026-10-10: "i don't like
+    the use of vol during the password selection. just use browse only
+    and let it scroll left to right per row then jump to the next when
+    reaching the end") — reading order through the flat 30-cell grid,
+    same raster convention System Selector's own tile grid already
+    uses. Volume no longer drives anything here; its click still
+    submits directly (see on_vol_click/submit_password below)."""
+    return browse_enc.steps % (GRID_COLS * GRID_ROWS)
 
 
 def start_scan():
@@ -337,7 +336,6 @@ def begin_password_entry(network):
     password_chars = []
     kb_mode = "lower"
     browse_enc.steps = 0
-    vol_enc.steps = 0
     screen = SCREEN_PASSWORD
     render()
 
@@ -386,7 +384,7 @@ def on_click_list():
 
 
 def on_rotate_password():
-    render()  # both encoders' .steps already updated by gpiozero itself; kb_row()/kb_col() read them fresh
+    render()  # browse_enc.steps already updated by gpiozero itself; kb_index() reads it fresh
 
 
 def submit_password():
@@ -455,12 +453,11 @@ def on_click_result():
 
 
 def on_vol_rotate():
-    """Volume rotation: row navigation on the keyboard grid (2026-10-10
-    rebuild), a no-op elsewhere. vol_enc.steps is already updated by
-    gpiozero itself before this fires — kb_row() reads it fresh, same
-    convention as every other rotation handler in this project."""
-    if screen == SCREEN_PASSWORD:
-        render()
+    """No-op everywhere, deliberately (Matt, 2026-10-10: "i don't like
+    the use of vol during the password selection... just use browse
+    only"). Volume's click still submits directly (on_vol_click below)
+    — only its rotation was dropped."""
+    pass
 
 
 def go_up_level():
@@ -579,27 +576,29 @@ def _render_password(draw, canvas):
     # Title block first, instructions right under it (Matt, 2026-10-10:
     # "the instructions for these pages shouldn't be scrolls at the
     # bottom... they should be in a block before the page header" — read
-    # first, not stumbled on after the fact). Keyboard grid replaced the
-    # original arcade wheel the same day (Matt: "a kb that starts at
-    # lower case with a shift and then a number modifiers") — the grid's
-    # own labeled keys (CASE/123/DEL/OK) make most of it self-
-    # explanatory; the one thing that still needs saying is which knob
-    # drives which axis.
+    # first, not stumbled on after the fact). Browse-only now (Matt,
+    # same day, next round: "i don't like the use of vol during the
+    # password selection. just use browse only... then let a vol click
+    # be the submit") — two lines instead of one since he also asked
+    # for the instructions to be "a little more descriptive": what
+    # Browse does spelled out in words, SSID + the Volume-click shortcut
+    # on its own line so it doesn't get lost.
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
-    hint = "Browse: column  ·  Volume: row  ·  click: pick"
-    hint = truncate_to_width(draw, hint, font_meta, SCREEN_W - 2 * PAD)
-    draw.text((PAD, 46), hint, font=font_meta, fill=DIM)
-    ssid = truncate_to_width(draw, selected_network["ssid"] if selected_network else "", font_meta, SCREEN_W - 2 * PAD)
-    draw.text((PAD, 64), ssid, font=font_meta, fill=WHITE)
+    hint1 = "Browse scrolls through keys, click to pick"
+    hint1 = truncate_to_width(draw, hint1, font_meta, SCREEN_W - 2 * PAD)
+    draw.text((PAD, 46), hint1, font=font_meta, fill=DIM)
+    ssid = selected_network["ssid"] if selected_network else ""
+    hint2 = f"{ssid}  ·  Volume click: Connect"
+    hint2 = truncate_to_width(draw, hint2, font_meta, SCREEN_W - 2 * PAD)
+    draw.text((PAD, 64), hint2, font=font_meta, fill=DIM)
 
-    # Masked password-so-far — no cursor-position concept anymore (the
-    # grid rebuild dropped Volume-as-cursor-nudge in favor of Volume-as-
-    # row, so editing is plain backspace-from-the-end via DEL, same as
-    # virtually every real keyboard); truncate from the left so the most
-    # recent characters stay visible if it gets long.
+    # Masked password-so-far — plain backspace-from-the-end via DEL,
+    # same as virtually every real keyboard, now that Volume isn't a
+    # cursor-nudge either; truncate from the left so the most recent
+    # characters stay visible if it gets long.
     dots = "".join("•" for _ in password_chars)
     dots = truncate_to_width(draw, dots, font_dots, SCREEN_W - 2 * PAD)
-    draw.text((PAD, 82), dots, font=font_dots, fill=WHITE)
+    draw.text((PAD, 84), dots, font=font_dots, fill=WHITE)
 
     # The keyboard grid itself — always 6x5 regardless of mode (see
     # keyboard_grid()), selected cell gold-filled same as every other
@@ -607,17 +606,17 @@ def _render_password(draw, canvas):
     # not selected while kb_mode=="upper" so caps state is visible at a
     # glance (same "color shows real state" idea as the network list's
     # active-connection dot).
-    grid_top = 100
-    grid_bottom = 230
+    grid_top = 112
+    grid_bottom = 232
     cell_w = (SCREEN_W - 2 * PAD) / GRID_COLS
     cell_h = (grid_bottom - grid_top) / GRID_ROWS
     grid = keyboard_grid(kb_mode)
-    sel_row, sel_col = kb_row(), kb_col()
+    sel_index = kb_index()
     for i, label in enumerate(grid):
         row, col = divmod(i, GRID_COLS)
         x0 = PAD + col * cell_w
         y0 = grid_top + row * cell_h
-        is_sel = (row == sel_row and col == sel_col)
+        is_sel = (i == sel_index)
         is_case_active = (label == "CASE" and kb_mode == "upper")
         font = font_key if len(label) == 1 else font_key_control
         if is_sel:
