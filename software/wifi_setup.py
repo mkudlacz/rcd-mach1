@@ -334,6 +334,19 @@ def on_rotate_password():
     render()  # browse_enc.steps already updated by gpiozero itself; current_wheel_index() reads it fresh
 
 
+def submit_password():
+    """Shared by the wheel's own END entry and the Volume-button
+    shortcut below — added 2026-10-10 after Matt asked "once I've
+    entered the pw how do I connect?": END sits at the very end of a
+    77-entry wheel with zero on-screen indication it's there (scrolling
+    backward once from a fresh slot wraps straight to it, which is how
+    it actually got found — not exactly discoverable). The wheel itself
+    still has END, unchanged, but a direct physical shortcut shouldn't
+    require scrolling to find it."""
+    if password_chars:
+        begin_connect(selected_network, password="".join(password_chars))
+
+
 def on_click_password():
     global password_chars, cursor_pos
     entry = CHARSET[current_wheel_index()]
@@ -342,8 +355,7 @@ def on_click_password():
             del password_chars[cursor_pos - 1]
             cursor_pos -= 1
     elif entry == "END":
-        if password_chars:
-            begin_connect(selected_network, password="".join(password_chars))
+        submit_password()
         return
     else:
         if cursor_pos < len(password_chars):
@@ -496,11 +508,20 @@ def _render_list(draw):
 
 
 def _render_password(draw, canvas):
-    title = truncate_to_width(draw, selected_network["ssid"] if selected_network else "", font_meta, SCREEN_W - 2 * PAD)
-    draw.text((PAD, PAD), title, font=font_meta, fill=DIM)
+    # Title block first, instructions right under it (Matt, 2026-10-10:
+    # "the instructions for these pages shouldn't be scrolls at the
+    # bottom... they should be in a block before the page header" — read
+    # first, not stumbled on after the fact) — then the SSID as context,
+    # then the actual input widgets below.
+    draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
+    hint = "Volume click: Connect  ·  Browse: pick · click to confirm"
+    hint = truncate_to_width(draw, hint, font_meta, SCREEN_W - 2 * PAD)
+    draw.text((PAD, 46), hint, font=font_meta, fill=DIM)
+    ssid = truncate_to_width(draw, selected_network["ssid"] if selected_network else "", font_meta, SCREEN_W - 2 * PAD)
+    draw.text((PAD, 64), ssid, font=font_meta, fill=WHITE)
 
     # Masked password-so-far, sliding window so the cursor stays visible.
-    dots_y = 44
+    dots_y = 92
     max_visible = 20
     window_end = max(cursor_pos, len(password_chars))
     window_start = max(0, window_end - max_visible)
@@ -509,7 +530,7 @@ def _render_password(draw, canvas):
 
     # Slot-reel: previous / current (big) / next character from CHARSET,
     # centered — "arcade high-score style" per the spec (Matt, 2026-10-05).
-    reel_y = 110
+    reel_y = 165
     cx = SCREEN_W / 2
     wi = current_wheel_index()
     cur_label = CHARSET[wi]
@@ -526,11 +547,6 @@ def _render_password(draw, canvas):
     draw.text((cx + cur_w / 2 + 24, reel_y - line_height(font_side_char) / 2 + 8),
               next_label, font=font_side_char, fill=DIM)
 
-    hint = "Browse: pick character · click to confirm  ·  Volume: move cursor"
-    hint = truncate_to_width(draw, hint, font_meta, SCREEN_W - 2 * PAD)
-    hw = draw.textlength(hint, font=font_meta)
-    draw.text(((SCREEN_W - hw) / 2, 200), hint, font=font_meta, fill=DIM)
-
 
 def _render_connecting(draw):
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
@@ -542,6 +558,9 @@ def _render_connecting(draw):
 
 def _render_result(draw):
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
+    hint = "Press to rescan"
+    draw.text((PAD, 46), hint, font=font_meta, fill=DIM)
+
     ssid = selected_network["ssid"] if selected_network else ""
     if connect_ok:
         msg = f"Connected to {ssid}"
@@ -551,14 +570,11 @@ def _render_result(draw):
         color = (214, 90, 70)
     msg = truncate_to_width(draw, msg, font_row_sel, SCREEN_W - 2 * PAD)
     w = draw.textlength(msg, font=font_row_sel)
-    draw.text(((SCREEN_W - w) / 2, 95), msg, font=font_row_sel, fill=color)
+    draw.text(((SCREEN_W - w) / 2, 110), msg, font=font_row_sel, fill=color)
     if not connect_ok and connect_message:
         detail = truncate_to_width(draw, connect_message, font_meta, SCREEN_W - 2 * PAD)
         dw = draw.textlength(detail, font=font_meta)
-        draw.text(((SCREEN_W - dw) / 2, 130), detail, font=font_meta, fill=DIM)
-    hint = "Press to rescan"
-    hw = draw.textlength(hint, font=font_meta)
-    draw.text(((SCREEN_W - hw) / 2, 200), hint, font=font_meta, fill=DIM)
+        draw.text(((SCREEN_W - dw) / 2, 145), detail, font=font_meta, fill=DIM)
 
 
 # ---- backlight (same pattern as every other app) ----
@@ -614,6 +630,21 @@ browse_btn.when_pressed = lambda: wake_or(on_click)
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
 vol_enc.when_rotated_clockwise = lambda: wake_or(lambda: on_vol_rotate(1))
 vol_enc.when_rotated_counter_clockwise = lambda: wake_or(lambda: on_vol_rotate(-1))
+
+# Volume click: direct "connect now" shortcut on the password screen —
+# every other app wires GPIO26 for its own Volume-click action (mute,
+# pause); this app never had one. Only does anything on SCREEN_PASSWORD;
+# a no-op elsewhere, same spirit as Volume rotation being a no-op
+# outside that screen.
+vol_btn = Button(26, bounce_time=0.15)
+
+
+def on_vol_click():
+    if screen == SCREEN_PASSWORD:
+        submit_password()
+
+
+vol_btn.when_pressed = lambda: wake_or(on_vol_click)
 
 HOLD_TIME = 0.6  # same long-press threshold every other app uses
 back_btn = Button(24, bounce_time=0.15, hold_time=HOLD_TIME)
