@@ -102,12 +102,13 @@ MENU = [
 # justified and when the user scrolled to the last item on the listen
 # list... the next stroll would take them to the gear"), not a normal
 # row in MENU itself — see the gear-as-virtual-last-item handling in
-# current_index()/render()/launch_selected() below. Wifi moved here from
-# its old root-level spot, as its first entry.
+# current_index()/render()/launch_selected() below. Wifi launches
+# wifi_setup.py directly — no extra "Wifi Setup" sub-folder (Matt,
+# 2026-10-10: "do we need two levels to the Wifi section? why not just
+# Settings / Wifi. that's it" — that nested folder only ever held the
+# one app anyway).
 SETTINGS_FOLDER = [
-    ("Wifi", "folder", [
-        ("Wifi Setup", "app", "wifi_setup"),
-    ]),
+    ("Wifi", "app", "wifi_setup"),
 ]
 
 # (title, items) per level, root first — current screen is always

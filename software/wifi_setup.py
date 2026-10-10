@@ -384,10 +384,12 @@ def on_vol_rotate(delta):
 
 
 def go_up_level():
-    """Short Back: one level up within this app. List is this app's own
-    root — short Back there does nothing further (long-press still
-    exits to the System Selector, wired below same as the content
-    apps)."""
+    """Short Back: one level up within this app. The network list is
+    this app's own root — Back there exits straight back to the System
+    Selector (same call long-press already makes everywhere), not a
+    no-op like it originally was (Matt, 2026-10-10: "backing out of the
+    current list of networks appears to be failing" — it really was,
+    this screen had no short-Back behavior at all before)."""
     global screen
     if screen == SCREEN_PASSWORD:
         screen = SCREEN_LIST
@@ -395,6 +397,8 @@ def go_up_level():
     elif screen == SCREEN_RESULT:
         screen = SCREEN_LIST
         render()
+    elif screen == SCREEN_LIST:
+        launch_system_selector()
     # SCREEN_SCANNING / SCREEN_CONNECTING: don't interrupt in-flight work
 
 
