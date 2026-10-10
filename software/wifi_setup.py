@@ -298,10 +298,12 @@ def kb_index():
     """Single-axis scroll, Browse only (Matt, 2026-10-10: "i don't like
     the use of vol during the password selection. just use browse only
     and let it scroll left to right per row then jump to the next when
-    reaching the end") — reading order through the flat 30-cell grid,
-    same raster convention System Selector's own tile grid already
-    uses. Volume no longer drives anything here; its click still
-    submits directly (see on_vol_click/submit_password below)."""
+    reaching the end" — then, once Volume's click-to-submit was the
+    only thing left for it to do, "browse should really be the only
+    active button in this app... Volume is irrelevant and therefore
+    not intuitive") — reading order through the flat 30-cell grid, same
+    raster convention System Selector's own tile grid already uses.
+    Browse-click on the grid's own OK cell is the only way to submit."""
     return browse_enc.steps % (GRID_COLS * GRID_ROWS)
 
 
@@ -388,11 +390,12 @@ def on_rotate_password():
 
 
 def submit_password():
-    """Shared by the grid's own OK key and the Volume-button shortcut
-    below — added 2026-10-10 after Matt asked "once I've entered the pw
-    how do I connect?", kept when the wheel itself was replaced by this
-    keyboard grid the same day since it's still a useful direct
-    shortcut regardless of input method."""
+    """The grid's own OK key — Browse scrolls to it like any other cell,
+    click selects it. Used to also be reachable via a Volume-button
+    shortcut; dropped 2026-10-10 (Matt: "browse should really be the
+    only active button in this app... Volume is irrelevant and
+    therefore not intuitive") now that OK is always on-screen and
+    Browse-reachable on its own."""
     if password_chars:
         begin_connect(selected_network, password="".join(password_chars))
 
@@ -450,14 +453,6 @@ def on_click_result():
         begin_password_entry(selected_network)
     else:
         start_scan()
-
-
-def on_vol_rotate():
-    """No-op everywhere, deliberately (Matt, 2026-10-10: "i don't like
-    the use of vol during the password selection... just use browse
-    only"). Volume's click still submits directly (on_vol_click below)
-    — only its rotation was dropped."""
-    pass
 
 
 def go_up_level():
@@ -576,19 +571,17 @@ def _render_password(draw, canvas):
     # Title block first, instructions right under it (Matt, 2026-10-10:
     # "the instructions for these pages shouldn't be scrolls at the
     # bottom... they should be in a block before the page header" — read
-    # first, not stumbled on after the fact). Browse-only now (Matt,
-    # same day, next round: "i don't like the use of vol during the
-    # password selection. just use browse only... then let a vol click
-    # be the submit") — two lines instead of one since he also asked
-    # for the instructions to be "a little more descriptive": what
-    # Browse does spelled out in words, SSID + the Volume-click shortcut
-    # on its own line so it doesn't get lost.
+    # first, not stumbled on after the fact). Browse-only, no Volume
+    # involved anywhere on this screen (Matt, same day: "browse should
+    # really be the only active button in this app... Volume is
+    # irrelevant and therefore not intuitive") — two lines spelling out
+    # Browse's one job plus where OK lives, SSID on its own line.
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
     hint1 = "Browse scrolls through keys, click to pick"
     hint1 = truncate_to_width(draw, hint1, font_meta, SCREEN_W - 2 * PAD)
     draw.text((PAD, 46), hint1, font=font_meta, fill=DIM)
     ssid = selected_network["ssid"] if selected_network else ""
-    hint2 = f"{ssid}  ·  Volume click: Connect"
+    hint2 = f"{ssid}  ·  Scroll to OK to connect"
     hint2 = truncate_to_width(draw, hint2, font_meta, SCREEN_W - 2 * PAD)
     draw.text((PAD, 64), hint2, font=font_meta, fill=DIM)
 
@@ -706,28 +699,20 @@ def wake_or(action):
 
 # ---- hardware wiring ----
 
+# Browse (rotate + click) and Back are the only inputs this app wires.
+# Every other app on this device also uses Volume (GPIO13/16 encoder +
+# GPIO26 button) for its own shortcut, but wifi_setup never had a
+# meaningful job for it, and once Browse alone could already reach
+# every control on the password grid — including OK — Volume became a
+# second, undiscoverable way to do the one thing Browse already did
+# (Matt, 2026-10-10: "browse should really be the only active button in
+# this app, i'd think. Volume is irrelevant and therefore not
+# intuitive"). Left unwired entirely rather than wired-but-inert, so
+# there's no dead hardware reference to maintain.
 browse_enc = RotaryEncoder(5, 6, max_steps=0)
 browse_btn = Button(12, bounce_time=0.1)
 browse_enc.when_rotated = lambda: wake_or(on_rotate)
 browse_btn.when_pressed = lambda: wake_or(on_click)
-
-vol_enc = RotaryEncoder(13, 16, max_steps=0)
-vol_enc.when_rotated = lambda: wake_or(on_vol_rotate)
-
-# Volume click: direct "connect now" shortcut on the password screen —
-# every other app wires GPIO26 for its own Volume-click action (mute,
-# pause); this app never had one. Only does anything on SCREEN_PASSWORD;
-# a no-op elsewhere, same spirit as Volume rotation being a no-op
-# outside that screen.
-vol_btn = Button(26, bounce_time=0.15)
-
-
-def on_vol_click():
-    if screen == SCREEN_PASSWORD:
-        submit_password()
-
-
-vol_btn.when_pressed = lambda: wake_or(on_vol_click)
 
 HOLD_TIME = 0.6  # same long-press threshold every other app uses
 back_btn = Button(24, bounce_time=0.15, hold_time=HOLD_TIME)
@@ -787,16 +772,6 @@ def remote_prev():
     render()
 
 
-def remote_volume_up():
-    vol_enc.steps += 1
-    on_vol_rotate()
-
-
-def remote_volume_down():
-    vol_enc.steps -= 1
-    on_vol_rotate()
-
-
 def remote_select():
     on_click()
 
@@ -825,8 +800,11 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/prev": remote_prev,
         "/select": remote_select,
         "/back": remote_back,
-        "/volume_up": remote_volume_up,
-        "/volume_down": remote_volume_down,
+        # Volume has no job in this app (see hardware-wiring comment
+        # above) — kept as routed no-ops, not removed, so the mirror
+        # remote page's Volume buttons don't 404 against this app.
+        "/volume_up": remote_noop,
+        "/volume_down": remote_noop,
         "/mute": remote_noop,
         "/wake": wake_backlight,
         "/kill": remote_kill,
