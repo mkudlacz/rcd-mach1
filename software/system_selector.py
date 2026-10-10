@@ -14,8 +14,7 @@ itself; asking the launcher to start something else does that for free.
 
 No content, network, or audio logic of its own — this is purely a menu.
 v1 scope, deliberately: no volume control on this screen (every app you
-land in has its own), and WiFi Settings isn't listed yet since
-wifi_setup.py doesn't exist — add it to MENU once it does.
+land in has its own).
 
 List style restored 2026-10-05 after a brief tile-grid detour (see git
 history commits d65c919/ed2b1d1 for that version — Matt: "i don't like
@@ -83,13 +82,28 @@ font_row_sel = inter(22, weight=700)
 # renamed from "No Tape Left Behind", which is the Internet Archive
 # upload effort/collection's name, not the app's — Matt prefers naming
 # it after Aadam Jacobs, the collection's archivist, as musicians and
-# club folks knew him. Add a ("WiFi Settings", "wifi_setup") entry here
-# once that app exists.
+# club folks knew him.
+#
+# Each entry is (label, kind, target) — kind "app" launches target (a
+# launcher_server.py APPS key) via /start/<app>; kind "folder" drills
+# into target (a nested list of the same shape) instead. Folders (2026-
+# 10-06, Matt: "at the system selector root, create a folder called
+# Wifi and put it there") are the first real multi-level navigation
+# this screen has had — see nav_stack below.
 MENU = [
-    ("Left of the Dial", "station_browser"),
-    ("Chicago Tape Guy", "ia_favorites"),
-    ("This Is a Pocket Protest", "pocket_protest"),
+    ("Left of the Dial", "app", "station_browser"),
+    ("Chicago Tape Guy", "app", "ia_favorites"),
+    ("This Is a Pocket Protest", "app", "pocket_protest"),
+    ("Wifi", "folder", [
+        ("Wifi Setup", "app", "wifi_setup"),
+    ]),
 ]
+
+# (title, items) per level, root first — current screen is always
+# nav_stack[-1]. A folder push appends; Back pops (see go_back()) unless
+# already at root, where Back has nowhere further to go (same as before
+# folders existed).
+nav_stack = [("LISTEN", MENU)]
 
 BACKLIGHT_ON_DUTY = 70
 BACKLIGHT_SLEEP_SECONDS = 20  # same idle window as the other apps
@@ -125,8 +139,12 @@ def draw_frame_border(draw):
     draw.rounded_rectangle([(6, 6), (SCREEN_W - 6, 240 - 6)], radius=14, outline=BORDER_COLOR, width=2)
 
 
+def current_items():
+    return nav_stack[-1][1]
+
+
 def current_index():
-    return browse_enc.steps % len(MENU)
+    return browse_enc.steps % len(current_items())
 
 
 def render():
@@ -136,17 +154,19 @@ def render():
         canvas = Image.new("RGB", (SCREEN_W, 240), BG)
         draw = ImageDraw.Draw(canvas)
         draw_frame_border(draw)
-        draw.text((PAD, PAD), "LISTEN", font=font_title, fill=GOLD)
+        title, items = nav_stack[-1]
+        draw.text((PAD, PAD), title, font=font_title, fill=GOLD)
 
         idx = current_index()
         row_h = 34
         list_top = 64
         inner_w = SCREEN_W - 2 * PAD
-        for i, (label, _) in enumerate(MENU):
+        for i, (label, kind, _target) in enumerate(items):
             row_y = list_top + i * row_h
             is_sel = (i == idx)
             font = font_row_sel if is_sel else font_row
-            text = truncate_to_width(draw, label, font, inner_w)
+            display_label = f"{label} >" if kind == "folder" else label
+            text = truncate_to_width(draw, display_label, font, inner_w)
             if is_sel:
                 draw.rectangle([(PAD - 4, row_y), (SCREEN_W - PAD + 4, row_y + row_h - 4)], fill=GOLD)
                 color = BG
@@ -159,13 +179,18 @@ def render():
 
 
 def launch_selected():
-    name = MENU[current_index()][1]
+    label, kind, target = current_items()[current_index()]
+    if kind == "folder":
+        nav_stack.append((label.upper(), target))
+        browse_enc.steps = 0
+        render()
+        return
     try:
-        req = urllib.request.Request(f"http://localhost:8002/start/{name}", method="POST")
+        req = urllib.request.Request(f"http://localhost:8002/start/{target}", method="POST")
         urllib.request.urlopen(req, timeout=5)
-        log_event("selector_launch", app=name)
+        log_event("selector_launch", app=target)
     except Exception as e:
-        log_event("selector_launch_failed", app=name, error=str(e))
+        log_event("selector_launch_failed", app=target, error=str(e))
 
 
 def cancel_backlight_sleep():
@@ -222,20 +247,29 @@ browse_btn = Button(12, bounce_time=0.1)
 browse_enc.when_rotated = lambda: wake_or(on_rotate)
 browse_btn.when_pressed = lambda: wake_or(on_click)
 
-# Back button (2026-10-05, closing a real gap Matt caught): this screen
-# has nowhere to back out TO — it's the top of the device's navigation
-# stack — so Back has no normal action here. But every other screen
-# treats Back as a universal wake command (pressing it while the
-# backlight's asleep always just wakes the screen, never fires the
-# normal action), and this screen had no Back handling at all before
-# now, breaking that universality. Wired for wake-only; a press while
-# already awake is a deliberate no-op.
+# Back button (2026-10-05, closing a real gap Matt caught): wired for
+# wake-only at first, since there was nowhere to back out TO — this
+# screen was the top of the device's navigation stack. Folders (2026-
+# 10-06) gave it real sublevels, so Back now pops one when there's
+# somewhere to go; at root it's still the same wake-only no-op as
+# before. Every other screen treats Back as a universal wake command
+# (pressing it while asleep always just wakes, never fires the normal
+# action) — preserved here too.
 back_btn = Button(24, bounce_time=0.15)
+
+
+def go_back():
+    if len(nav_stack) > 1:
+        nav_stack.pop()
+        browse_enc.steps = 0
+        render()
 
 
 def on_back_pressed():
     if backlight_asleep or time.time() < backlight_wake_until:
         wake_backlight()
+        return
+    go_back()
 
 
 back_btn.when_pressed = on_back_pressed
@@ -263,7 +297,7 @@ def remote_select():
 
 
 def remote_back():
-    pass
+    go_back()
 
 
 def remote_noop():
@@ -271,7 +305,8 @@ def remote_noop():
 
 
 def control_state():
-    return {"level": "selector", "highlighted": MENU[current_index()][0]}
+    title, items = nav_stack[-1]
+    return {"level": "selector", "menu": title, "highlighted": items[current_index()][0]}
 
 
 class ControlHandler(http.server.BaseHTTPRequestHandler):

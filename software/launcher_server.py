@@ -35,6 +35,7 @@ APPS = {
     "ia_favorites": os.path.join(HOME, "ia_favorites.py"),
     "pocket_protest": os.path.join(HOME, "pocket_protest.py"),
     "system_selector": os.path.join(HOME, "system_selector.py"),
+    "wifi_setup": os.path.join(HOME, "wifi_setup.py"),
 }
 BOOT_CHIME_PATH = os.path.join(HOME, "boot_chime.mp3")
 LAUNCHER_PORT = 8002
