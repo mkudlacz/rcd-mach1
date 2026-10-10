@@ -83,9 +83,9 @@ font_title = inter(24, weight=800)
 font_row = inter(18, weight=500)
 font_row_sel = inter(20, weight=700)
 font_meta = inter(14, weight=400)
-font_big_char = inter(40, weight=800)
-font_side_char = inter(20, weight=500)
 font_dots = inter(20, weight=700)
+font_key = inter(18, weight=700)          # single-character keyboard-grid cells
+font_key_control = inter(11, weight=700)  # multi-char control labels: CASE/123/ABC/DEL/OK
 
 BACKLIGHT_ON_DUTY = 70
 BACKLIGHT_SLEEP_SECONDS = 20
@@ -171,12 +171,30 @@ def _parse_nmcli_line(line):
     return fields
 
 
+def saved_profile_names():
+    """SSIDs (by connection name — NetworkManager names a profile after
+    its SSID by default, confirmed against every profile this project
+    has created) that already have a saved connection, secured or not.
+    Used so selecting an already-known network reconnects directly
+    instead of asking for a password it doesn't need (Matt, 2026-10-10:
+    "if you already have a connection... shouldn't it just connect when
+    you click on that network")."""
+    try:
+        out = subprocess.run(
+            ["nmcli", "-t", "-f", "NAME", "connection", "show"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout
+        return set(_parse_nmcli_line(line)[0] for line in out.splitlines() if line.strip())
+    except Exception:
+        return set()
+
+
 def scan_networks():
     """Reads NetworkManager's own background-scan cache rather than
-    forcing a fresh scan — `nmcli dev wifi rescan` needs the wifi.scan
-    polkit permission rcd_admin doesn't have (see module docstring), but
-    a plain list read needs no special permission and works today.
-    Dedupes multiple BSSIDs sharing one SSID, keeping the strongest."""
+    forcing a fresh scan — a plain list read needs no special
+    permission even before the polkit fix landed (2026-10-10), though
+    a forced rescan does too, now. Dedupes multiple BSSIDs sharing one
+    SSID, keeping the strongest."""
     try:
         out = subprocess.run(
             ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi"],
@@ -185,6 +203,7 @@ def scan_networks():
     except Exception as e:
         log_event("scan_failed", error=str(e))
         return []
+    known = saved_profile_names()
     networks = {}
     for line in out.splitlines():
         if not line.strip():
@@ -200,9 +219,20 @@ def scan_networks():
         except ValueError:
             signal_i = 0
         secured = bool(security) and security != "--"
+        is_active = active == "yes"
         existing = networks.get(ssid)
-        if existing is None or signal_i > existing["signal"]:
-            networks[ssid] = {"ssid": ssid, "signal": signal_i, "secured": secured, "active": active == "yes"}
+        # Real bug caught 2026-10-10 (Matt noticed the active-connection
+        # dot vanished): multiple BSSIDs can share one SSID (mesh/multi-
+        # AP setups — k-net alone showed 3). Picking by signal strength
+        # alone can pick a *different*, non-active BSSID over the one
+        # that's actually connected if it happens to read a stronger
+        # signal at scan time. The active entry must always win the
+        # dedup regardless of its own signal, not just the strongest.
+        if existing is None or is_active or (not existing["active"] and signal_i > existing["signal"]):
+            networks[ssid] = {
+                "ssid": ssid, "signal": signal_i, "secured": secured,
+                "active": is_active, "known": ssid in known,
+            }
     return sorted(networks.values(), key=lambda n: -n["signal"])
 
 
@@ -232,28 +262,48 @@ selected_network = None
 connect_ok = None
 connect_message = ""
 
-CHARSET = (
-    list("abcdefghijklmnopqrstuvwxyz")
-    + list("0123456789")
-    + list("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-    + list("!@#$%^&*-_+=.")
-    + ["DEL", "END"]
-)
 password_chars = []
-cursor_pos = 0
+
+# On-screen keyboard grid, replacing the original arcade wheel (Matt,
+# 2026-10-10: "a kb that starts at lower case with a shift and then a
+# number modifiers that flip the kb to those characters"). Always a
+# fixed 6x5 = 30-cell shape regardless of mode — 26 characters (lower,
+# upper, or symbols depending on kb_mode) fill the grid row-major, then
+# 4 control keys always occupy the same bottom-right positions so their
+# location never moves between modes, only their labels/actions do.
+# Alphabetical order, not QWERTY — QWERTY's whole advantage is touch-
+# typing muscle memory, which doesn't apply to rotating a knob to a
+# visually-scanned target; alphabetical is faster to scan and forms a
+# clean rectangle instead of QWERTY's staggered, unequal row lengths.
+GRID_COLS = 6
+GRID_ROWS = 5
+LOWER_CHARS = list("abcdefghijklmnopqrstuvwxyz")
+UPPER_CHARS = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+SYMBOL_CHARS = list("1234567890!@#$%^&*-_+=.,?/")  # 10 digits + 16 symbols = 26, same as a-z
+kb_mode = "lower"  # "lower" | "upper" | "symbols"
 
 
-def current_wheel_index():
-    """Derived from browse_enc.steps, same convention as every list
-    screen's current_index() (list_index() above, System Selector's
-    current_index(), etc.) — gpiozero's own step counter already tracks
-    net rotation correctly in both directions, so there's no reason to
-    hand-maintain a separate incrementing variable that (a) duplicates
-    that bookkeeping and (b) only a generic forward-only "something
-    rotated" handler can drive, which is exactly what silently broke
-    remote /next — it bumped browse_enc.steps but this screen used to
-    read a wholly separate wheel_index nothing ever touched remotely."""
-    return browse_enc.steps % len(CHARSET)
+def keyboard_grid(mode):
+    if mode == "upper":
+        chars = UPPER_CHARS
+    elif mode == "symbols":
+        chars = SYMBOL_CHARS
+    else:
+        chars = LOWER_CHARS
+    mode_label = "ABC" if mode == "symbols" else "123"
+    return chars + ["CASE", mode_label, "DEL", "OK"]
+
+
+def kb_col():
+    return browse_enc.steps % GRID_COLS
+
+
+def kb_row():
+    return vol_enc.steps % GRID_ROWS
+
+
+def kb_index():
+    return kb_row() * GRID_COLS + kb_col()
 
 
 def start_scan():
@@ -282,11 +332,12 @@ def list_index():
 
 
 def begin_password_entry(network):
-    global screen, selected_network, password_chars, cursor_pos
+    global screen, selected_network, password_chars, kb_mode
     selected_network = network
     password_chars = []
-    cursor_pos = 0
+    kb_mode = "lower"
     browse_enc.steps = 0
+    vol_enc.steps = 0
     screen = SCREEN_PASSWORD
     render()
 
@@ -324,53 +375,49 @@ def on_click_list():
         start_scan()
         return
     network = networks[idx - 1]
-    if network["secured"]:
+    if network["secured"] and not network["known"]:
         begin_password_entry(network)
     else:
+        # Open network, or a secured one we already have a saved
+        # profile for — nmcli reuses the stored credentials (same
+        # `device wifi connect <ssid>` call, just no password argument,
+        # already proven working against k-net all session).
         begin_connect(network, password=None)
 
 
 def on_rotate_password():
-    render()  # browse_enc.steps already updated by gpiozero itself; current_wheel_index() reads it fresh
+    render()  # both encoders' .steps already updated by gpiozero itself; kb_row()/kb_col() read them fresh
 
 
 def submit_password():
-    """Shared by the wheel's own END entry and the Volume-button
-    shortcut below — added 2026-10-10 after Matt asked "once I've
-    entered the pw how do I connect?": END sits at the very end of a
-    77-entry wheel with zero on-screen indication it's there (scrolling
-    backward once from a fresh slot wraps straight to it, which is how
-    it actually got found — not exactly discoverable). The wheel itself
-    still has END, unchanged, but a direct physical shortcut shouldn't
-    require scrolling to find it."""
+    """Shared by the grid's own OK key and the Volume-button shortcut
+    below — added 2026-10-10 after Matt asked "once I've entered the pw
+    how do I connect?", kept when the wheel itself was replaced by this
+    keyboard grid the same day since it's still a useful direct
+    shortcut regardless of input method."""
     if password_chars:
         begin_connect(selected_network, password="".join(password_chars))
 
 
 def on_click_password():
-    global password_chars, cursor_pos
-    entry = CHARSET[current_wheel_index()]
-    if entry == "DEL":
-        if cursor_pos > 0:
-            del password_chars[cursor_pos - 1]
-            cursor_pos -= 1
-    elif entry == "END":
+    global password_chars, kb_mode
+    entry = keyboard_grid(kb_mode)[kb_index()]
+    if entry == "CASE":
+        if kb_mode == "lower":
+            kb_mode = "upper"
+        elif kb_mode == "upper":
+            kb_mode = "lower"
+        # inert while in symbols mode — case doesn't apply there
+    elif entry in ("123", "ABC"):
+        kb_mode = "symbols" if kb_mode != "symbols" else "lower"
+    elif entry == "DEL":
+        if password_chars:
+            password_chars.pop()
+    elif entry == "OK":
         submit_password()
         return
     else:
-        if cursor_pos < len(password_chars):
-            password_chars[cursor_pos] = entry
-        else:
-            password_chars.append(entry)
-        cursor_pos += 1
-    browse_enc.steps = 0  # fresh wheel (starts back at 'a') for whichever slot is now active
-    render()
-
-
-def nudge_password_cursor(delta):
-    global cursor_pos
-    cursor_pos = max(0, min(len(password_chars), cursor_pos + delta))
-    browse_enc.steps = 0
+        password_chars.append(entry)
     render()
 
 
@@ -387,12 +434,33 @@ def on_click():
     elif screen == SCREEN_PASSWORD:
         on_click_password()
     elif screen == SCREEN_RESULT:
+        on_click_result()
+
+
+def on_click_result():
+    """A failed connect to a secured network goes straight back to
+    password entry instead of forcing a full rescan detour — added
+    2026-10-10 after Matt changed his hotspot's password and asked what
+    would happen reconnecting to the now-stale saved profile: it would
+    just fail with nowhere to go, since "known" networks (see
+    on_click_list()) skip password entry entirely and there was no way
+    back into it short of backing out to the list and re-selecting,
+    which (being "known") would skip straight past password entry again
+    — a real dead end. Open networks or a successful connect still just
+    rescan, matching the original behavior."""
+    if not connect_ok and selected_network and selected_network["secured"]:
+        begin_password_entry(selected_network)
+    else:
         start_scan()
 
 
-def on_vol_rotate(delta):
+def on_vol_rotate():
+    """Volume rotation: row navigation on the keyboard grid (2026-10-10
+    rebuild), a no-op elsewhere. vol_enc.steps is already updated by
+    gpiozero itself before this fires — kb_row() reads it fresh, same
+    convention as every other rotation handler in this project."""
     if screen == SCREEN_PASSWORD:
-        nudge_password_cursor(delta)
+        render()
 
 
 def go_up_level():
@@ -511,41 +579,55 @@ def _render_password(draw, canvas):
     # Title block first, instructions right under it (Matt, 2026-10-10:
     # "the instructions for these pages shouldn't be scrolls at the
     # bottom... they should be in a block before the page header" — read
-    # first, not stumbled on after the fact) — then the SSID as context,
-    # then the actual input widgets below.
+    # first, not stumbled on after the fact). Keyboard grid replaced the
+    # original arcade wheel the same day (Matt: "a kb that starts at
+    # lower case with a shift and then a number modifiers") — the grid's
+    # own labeled keys (CASE/123/DEL/OK) make most of it self-
+    # explanatory; the one thing that still needs saying is which knob
+    # drives which axis.
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
-    hint = "Volume click: Connect  ·  Browse: pick · click to confirm"
+    hint = "Browse: column  ·  Volume: row  ·  click: pick"
     hint = truncate_to_width(draw, hint, font_meta, SCREEN_W - 2 * PAD)
     draw.text((PAD, 46), hint, font=font_meta, fill=DIM)
     ssid = truncate_to_width(draw, selected_network["ssid"] if selected_network else "", font_meta, SCREEN_W - 2 * PAD)
     draw.text((PAD, 64), ssid, font=font_meta, fill=WHITE)
 
-    # Masked password-so-far, sliding window so the cursor stays visible.
-    dots_y = 92
-    max_visible = 20
-    window_end = max(cursor_pos, len(password_chars))
-    window_start = max(0, window_end - max_visible)
-    dots = "".join("•" for _ in password_chars[window_start:cursor_pos])
-    draw.text((PAD, dots_y), dots, font=font_dots, fill=WHITE)
+    # Masked password-so-far — no cursor-position concept anymore (the
+    # grid rebuild dropped Volume-as-cursor-nudge in favor of Volume-as-
+    # row, so editing is plain backspace-from-the-end via DEL, same as
+    # virtually every real keyboard); truncate from the left so the most
+    # recent characters stay visible if it gets long.
+    dots = "".join("•" for _ in password_chars)
+    dots = truncate_to_width(draw, dots, font_dots, SCREEN_W - 2 * PAD)
+    draw.text((PAD, 82), dots, font=font_dots, fill=WHITE)
 
-    # Slot-reel: previous / current (big) / next character from CHARSET,
-    # centered — "arcade high-score style" per the spec (Matt, 2026-10-05).
-    reel_y = 165
-    cx = SCREEN_W / 2
-    wi = current_wheel_index()
-    cur_label = CHARSET[wi]
-    prev_label = CHARSET[(wi - 1) % len(CHARSET)]
-    next_label = CHARSET[(wi + 1) % len(CHARSET)]
-
-    cur_font = font_big_char if len(cur_label) == 1 else font_row_sel
-    cur_w = draw.textlength(cur_label, font=cur_font)
-    draw.text((cx - cur_w / 2, reel_y - line_height(cur_font) / 2), cur_label, font=cur_font, fill=GOLD)
-
-    prev_w = draw.textlength(prev_label, font=font_side_char)
-    draw.text((cx - cur_w / 2 - 24 - prev_w, reel_y - line_height(font_side_char) / 2 + 8),
-              prev_label, font=font_side_char, fill=DIM)
-    draw.text((cx + cur_w / 2 + 24, reel_y - line_height(font_side_char) / 2 + 8),
-              next_label, font=font_side_char, fill=DIM)
+    # The keyboard grid itself — always 6x5 regardless of mode (see
+    # keyboard_grid()), selected cell gold-filled same as every other
+    # screen's selected-row convention, CASE key stays gold even when
+    # not selected while kb_mode=="upper" so caps state is visible at a
+    # glance (same "color shows real state" idea as the network list's
+    # active-connection dot).
+    grid_top = 100
+    grid_bottom = 230
+    cell_w = (SCREEN_W - 2 * PAD) / GRID_COLS
+    cell_h = (grid_bottom - grid_top) / GRID_ROWS
+    grid = keyboard_grid(kb_mode)
+    sel_row, sel_col = kb_row(), kb_col()
+    for i, label in enumerate(grid):
+        row, col = divmod(i, GRID_COLS)
+        x0 = PAD + col * cell_w
+        y0 = grid_top + row * cell_h
+        is_sel = (row == sel_row and col == sel_col)
+        is_case_active = (label == "CASE" and kb_mode == "upper")
+        font = font_key if len(label) == 1 else font_key_control
+        if is_sel:
+            draw.rounded_rectangle([x0 + 2, y0 + 2, x0 + cell_w - 2, y0 + cell_h - 2], radius=6, fill=GOLD)
+            color = BG
+        else:
+            color = GOLD if is_case_active else DIM
+        tw = draw.textlength(label, font=font)
+        th = line_height(font)
+        draw.text((x0 + (cell_w - tw) / 2, y0 + (cell_h - th) / 2), label, font=font, fill=color)
 
 
 def _render_connecting(draw):
@@ -558,7 +640,10 @@ def _render_connecting(draw):
 
 def _render_result(draw):
     draw.text((PAD, PAD), "WIFI", font=font_title, fill=GOLD)
-    hint = "Press to rescan"
+    if not connect_ok and selected_network and selected_network["secured"]:
+        hint = "Press to re-enter password"
+    else:
+        hint = "Press to rescan"
     draw.text((PAD, 46), hint, font=font_meta, fill=DIM)
 
     ssid = selected_network["ssid"] if selected_network else ""
@@ -628,8 +713,7 @@ browse_enc.when_rotated = lambda: wake_or(on_rotate)
 browse_btn.when_pressed = lambda: wake_or(on_click)
 
 vol_enc = RotaryEncoder(13, 16, max_steps=0)
-vol_enc.when_rotated_clockwise = lambda: wake_or(lambda: on_vol_rotate(1))
-vol_enc.when_rotated_counter_clockwise = lambda: wake_or(lambda: on_vol_rotate(-1))
+vol_enc.when_rotated = lambda: wake_or(on_vol_rotate)
 
 # Volume click: direct "connect now" shortcut on the password screen —
 # every other app wires GPIO26 for its own Volume-click action (mute,
@@ -704,6 +788,16 @@ def remote_prev():
     render()
 
 
+def remote_volume_up():
+    vol_enc.steps += 1
+    on_vol_rotate()
+
+
+def remote_volume_down():
+    vol_enc.steps -= 1
+    on_vol_rotate()
+
+
 def remote_select():
     on_click()
 
@@ -732,8 +826,8 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         "/prev": remote_prev,
         "/select": remote_select,
         "/back": remote_back,
-        "/volume_up": lambda: on_vol_rotate(1),
-        "/volume_down": lambda: on_vol_rotate(-1),
+        "/volume_up": remote_volume_up,
+        "/volume_down": remote_volume_down,
         "/mute": remote_noop,
         "/wake": wake_backlight,
         "/kill": remote_kill,
