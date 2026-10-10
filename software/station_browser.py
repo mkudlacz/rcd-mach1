@@ -683,8 +683,30 @@ shutting_down = False
 # still playing — the "two streams at once" bug. Serializing here means the
 # second call always waits for the first's old stream to actually die first.
 playback_lock = threading.Lock()
-volume = 50  # logical scale default — same real loudness as the old raw-75 default
-pre_mute_volume = 50
+
+# Shared across all 3 content apps (they live flat in the same directory
+# on the Pi) — Matt, 2026-10-10: "let volume be tracked such that it's
+# set point is logged when changed from the default and then have it
+# remain that setting even if an app is switched or the system is
+# rebooted." Mute deliberately isn't part of this: every launch still
+# starts unmuted (see toggle_mute() below, which never writes here).
+VOLUME_STATE_PATH = os.path.join(SOFTWARE_DIR, "volume_state.json")
+
+
+def save_volume_state(vol):
+    tmp = VOLUME_STATE_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"volume": vol}, f)
+    os.replace(tmp, VOLUME_STATE_PATH)  # atomic, same pattern as station_browser_last.json
+
+
+try:
+    with open(VOLUME_STATE_PATH) as f:
+        volume = json.load(f).get("volume", 50)
+except (FileNotFoundError, json.JSONDecodeError):
+    volume = 50  # logical scale default — same real loudness as the old raw-75 default
+
+pre_mute_volume = volume
 muted = False
 overlay_timer = None
 revert_timer = None
@@ -2134,11 +2156,21 @@ def draw_volume_panel(draw, vol, muted=False):
         )
 
 
+def apply_volume(vol):
+    """Push to the hardware mixer only — no overlay, no persisted-state
+    write. Used once at startup to restore the last saved level without
+    flashing the volume panel over the app's real root screen on launch
+    (Matt, 2026-10-10: "couldn't [apps] just land at the apps root and
+    not display the volume screen when they launch")."""
+    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(vol)}%"], capture_output=True)
+
+
 def set_volume(new_volume):
     global volume
     volume = max(0, min(100, new_volume))  # logical scale — see _raw_volume_percent()
-    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(volume)}%"], capture_output=True)
+    apply_volume(volume)
     log_event("volume_change", volume=volume)
+    save_volume_state(volume)
     show_overlay(None, None, draw_fn=lambda draw: draw_volume_panel(draw, volume))
 
 
@@ -2306,7 +2338,7 @@ def start_control_server():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-set_volume(volume)
+apply_volume(volume)
 # Boot into Starred instead of Presets once there are enough favorites to
 # make that the more useful default — same "autoplay from the top of the
 # list" pattern Presets/Starred already use on manual entry (Matt

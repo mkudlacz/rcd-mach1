@@ -263,7 +263,28 @@ def toggle_pause():
     render_screen()
 
 
-volume = 50  # logical scale default — same real loudness as the old raw-75 default
+# Shared across all 3 content apps (they live flat in the same directory
+# on the Pi) — Matt, 2026-10-10: "let volume be tracked such that it's
+# set point is logged when changed from the default and then have it
+# remain that setting even if an app is switched or the system is
+# rebooted." Mute deliberately isn't part of this: every launch still
+# starts unmuted (see toggle_mute() below, which never writes here).
+VOLUME_STATE_PATH = os.path.join(_APP_DIR, "volume_state.json")
+
+
+def save_volume_state(vol):
+    tmp = VOLUME_STATE_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"volume": vol}, f)
+    os.replace(tmp, VOLUME_STATE_PATH)  # atomic, same pattern as station_browser_last.json
+
+
+try:
+    with open(VOLUME_STATE_PATH) as f:
+        volume = json.load(f).get("volume", 50)
+except (FileNotFoundError, json.JSONDecodeError):
+    volume = 50  # logical scale default — same real loudness as the old raw-75 default
+
 muted = False
 pre_mute_volume = volume
 
@@ -310,12 +331,22 @@ def show_volume_overlay():
     overlay_timer.start()
 
 
+def apply_volume(vol):
+    """Push to the hardware mixer only — no overlay, no persisted-state
+    write. Used once at startup to restore the last saved level without
+    flashing the volume panel over the app's real root screen on launch
+    (Matt, 2026-10-10: "couldn't [apps] just land at the apps root and
+    not display the volume screen when they launch")."""
+    import subprocess
+    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(vol)}%"], capture_output=True)
+
+
 def set_volume(new_volume):
     global volume
     volume = max(0, min(100, new_volume))  # logical scale — see _raw_volume_percent()
-    import subprocess
-    subprocess.run(["amixer", "sset", "Speaker", f"{_raw_volume_percent(volume)}%"], capture_output=True)
+    apply_volume(volume)
     log_event("volume_change", volume=volume)
+    save_volume_state(volume)
     show_volume_overlay()
 
 
@@ -653,7 +684,7 @@ back_btn.when_held = _on_back_held
 back_btn.when_released = _on_back_released
 
 arm_backlight_sleep()
-set_volume(volume)
+apply_volume(volume)
 start_control_server()
 render_screen()
 print(f"Loaded {len(session.episodes)} episodes across {len(session.year_list())} years.")
