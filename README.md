@@ -471,7 +471,9 @@ Matt's software-first list while the enclosure is still undecided. These all liv
 
 *Items added after 2026-09-30 (reliability, setup/handoff and remote support, time/network, audio, dashboard) live in `BACKLOG.md`; parked ideas live in `BRAINSTORM.md`.*
 
-### On-Device WiFi Setup — spec drafted 2026-10-05, not built
+### On-Device WiFi Setup — spec drafted 2026-10-05; `wifi_setup.py` built 2026-10-09, Connect blocked on a permission
+
+**Status 2026-10-09:** the app exists and is reachable through System Selector's "Wifi" folder (Matt redirected the build here mid-stream: "put that part on hold and just build the wifi manager as its own app... isn't that the best first test?") rather than through the boot-trigger described below, which is explicitly on hold. Scanning and the network list (signal bars, lock icon, a gold dot marking the already-connected network) work and are verified on-device. **Connect does not work yet**: `rcd_admin` lacks NetworkManager authorization (`nmcli connection up k-net` fails "Not authorized to control networking," confirmed directly) — needs a polkit rule scoped to `org.freedesktop.NetworkManager.*`, drafted but not installed (a security-sensitive change, needs Matt to run it or explicitly approve it in-session). See `BACKLOG.md` for the current single source of truth on this item's status; the rest of this section is the original spec, largely still accurate for what's built and what's still ahead (the boot trigger, in particular).
 
 Matt, 2026-10-05: "couldn't we just trigger the app to run onboard the device if there's no wifi connection?" — this directly resolves the first-run spec's open question ("through what channel do credentials reach a device with no peripherals and no network yet?") that a phone-facing browser UI can't answer on its own, since a browser path needs the device already reachable on a network. The channel is the device's own screen and encoders. One app, `wifi_setup.py`, covers both the first-connection case and ongoing management — collapses the "Headless WiFi manager" item above and `BACKLOG.md`'s separate "First-run WiFi setup" item into a single build.
 
