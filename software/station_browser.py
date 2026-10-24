@@ -227,12 +227,59 @@ def ensure_geo_fresh(call):
     threading.Thread(target=_resolve, daemon=True).start()
 
 
-# Near Me — asked for by Matt 2026-09-13, still pending his answer on
-# where the device actually lives. None until then: Near Me shows an
-# empty list rather than guessing (a wrong guess would just be actively
-# misleading, not merely absent, so there's no safe fallback here).
-HOME_LOCATION = None  # (lat, lon) once set
-NEAR_ME_RADIUS_MILES = 100
+# Near Me — asked for 2026-09-13, finally answered 2026-10-24 (Matt: "use
+# the same mechanism that we retrieve location for local time in the same
+# app to fetch geolocation"). There wasn't actually a reusable mechanism
+# for that — geocode_station() above looks up a station by its known city
+# NAME, which doesn't apply to "where is this device"; this is new
+# IP-geolocation code. Resolved once via the device's own public IP
+# (ip-api.com, free, no key) and cached permanently, same "resolve once,
+# never expires" convention as station_geo_cache.json — a kiosk device's
+# physical location doesn't change, so there's no reason to re-fetch on
+# every boot. Delete home_location.json by hand to force a re-resolve if
+# the device ever actually moves. Approximate to city/metro level (what a
+# broadband IP actually resolves to, not GPS precision) — good enough for
+# these filter radii, not exact.
+HOME_LOCATION_PATH = os.path.join(SOFTWARE_DIR, "home_location.json")
+try:
+    with open(HOME_LOCATION_PATH) as f:
+        _cached_home = json.load(f)
+    HOME_LOCATION = (_cached_home["lat"], _cached_home["lon"])
+except (FileNotFoundError, KeyError, json.JSONDecodeError):
+    HOME_LOCATION = None  # (lat, lon) once resolved — see fetch_home_location()
+
+# Radius submenu (Matt, 2026-10-24, right after Near Me first went live:
+# "let's add a submenu to it, near me / 100 miles / 250 miles / 500
+# miles") — same two-level drill-down shape Format/Region already use
+# (MODE_DISCOVER -> MODE_FACET_VALUES -> a filtered list), just with a
+# fixed list of radii standing in for facet values. Nested, not
+# exclusive — 100mi stations are a subset of 250mi's, which are a
+# subset of 500mi's.
+NEAR_ME_RADII = [100, 250, 500]
+
+
+def save_home_location(lat, lon):
+    tmp = HOME_LOCATION_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"lat": lat, "lon": lon}, f)
+    os.replace(tmp, HOME_LOCATION_PATH)  # atomic, same pattern as station_browser_last.json
+
+
+def fetch_home_location():
+    global HOME_LOCATION
+    try:
+        with urllib.request.urlopen("http://ip-api.com/json/", timeout=10) as r:
+            data = json.load(r)
+        if data.get("status") == "success" and "lat" in data and "lon" in data:
+            HOME_LOCATION = (data["lat"], data["lon"])
+            save_home_location(*HOME_LOCATION)
+            log_event("home_location_resolved", lat=data["lat"], lon=data["lon"], city=data.get("city"))
+            if not overlay_active:
+                render()
+        else:
+            log_event("home_location_failed", error=data.get("message", "unknown"))
+    except Exception as e:
+        log_event("home_location_failed", error=str(e))
 
 
 def haversine_miles(a, b):
@@ -246,7 +293,7 @@ def haversine_miles(a, b):
     return 2 * r * math.asin(math.sqrt(h))
 
 
-def stations_near_me():
+def stations_near_me(radius):
     if HOME_LOCATION is None:
         return []
     results = []
@@ -255,7 +302,7 @@ def stations_near_me():
         if coords is None:
             continue  # not geocoded yet — prefetch_all_geo() is still working through the roster
         dist = haversine_miles(HOME_LOCATION, coords)
-        if dist <= NEAR_ME_RADIUS_MILES:
+        if dist <= radius:
             results.append((dist, s))
     results.sort(key=lambda x: x[0])
     return [s for _, s in results]
@@ -746,6 +793,7 @@ MODE_REORDER = "reorder"
 MODE_DISCOVER = "discover"
 MODE_STARRED_MENU = "starred_menu"
 MODE_FACET_VALUES = "facet_values"
+MODE_NEAR_ME_RADIUS = "near_me_radius"
 mode = MODE_NOW_PLAYING
 
 playing_list_kind = "presets"  # "presets" | "list" (All Stations, Starred, or a Discover filter — all the same shape)
@@ -1208,7 +1256,11 @@ def starred_menu_label(item):
 
 def discover_label(item):
     if item == "Near Me":
-        return f"Near Me ({len(stations_near_me())})"
+        # Same "aggregate up the whole tree" rule facet_total_count()
+        # documents for Format/Region — the radii are nested (100mi is a
+        # subset of 250mi, which is a subset of 500mi), so the union
+        # across all three is just the count at the largest one.
+        return f"Near Me ({len(stations_near_me(max(NEAR_ME_RADII)))})"
     if item == "Format":
         return f"Format ({facet_total_count('format', 'all')})"
     return f"Region ({facet_total_count('region', 'all')})"
@@ -1218,6 +1270,10 @@ def facet_value_label(value):
     base = favorite_stations() if facet_scope == "starred" else ALL_STATIONS
     n = len(stations_matching_format(base, value)) if active_facet == "format" else len(stations_matching_region(base, value))
     return f"{value} ({n})"
+
+
+def near_me_radius_label(radius):
+    return f"{radius} mi ({len(stations_near_me(radius))})"
 
 
 def browse_row_label(s):
@@ -1252,6 +1308,8 @@ def render():
         values = TYPE_VALUES if active_facet == "format" else REGION_VALUES
         title = "FORMAT" if active_facet == "format" else "REGION"
         draw_menu_list(title, values, browse_enc.steps % len(values), facet_value_label)
+    elif mode == MODE_NEAR_ME_RADIUS:
+        draw_menu_list("NEAR ME", NEAR_ME_RADII, browse_enc.steps % len(NEAR_ME_RADII), near_me_radius_label)
     arm_idle_revert()
 
 
@@ -1706,6 +1764,8 @@ def tune_call(call):
             segments.append("Starred")
         elif m == MODE_FACET_VALUES:
             segments.append("Format" if active_facet == "format" else "Region")
+        elif m == MODE_NEAR_ME_RADIUS:
+            segments.append("Near Me")
     segments.append(active_browse_list[0].title())
     playing_breadcrumb = segments
     playing_list_kind, playing_list_ref = "list", active_browse_list
@@ -1765,11 +1825,24 @@ def enter_discover():
 def enter_from_discover():
     choice = DISCOVER_ITEMS[browse_enc.steps % len(DISCOVER_ITEMS)]
     if choice == "Near Me":
-        enter_filtered_list("NEAR ME", stations_near_me())
+        enter_near_me_radius()
     elif choice == "Format":
         enter_facet_values("format", "all")
     else:  # "Region"
         enter_facet_values("region", "all")
+
+
+def enter_near_me_radius():
+    push_nav()
+    global mode
+    mode = MODE_NEAR_ME_RADIUS
+    browse_enc.steps = 0
+    render()
+
+
+def enter_from_near_me_radius():
+    radius = NEAR_ME_RADII[browse_enc.steps % len(NEAR_ME_RADII)]
+    enter_filtered_list(f"NEAR ME · {radius} MI", stations_near_me(radius))
 
 
 def enter_starred_menu():
@@ -1974,6 +2047,8 @@ def on_browse_click():
         enter_from_discover()
     elif mode == MODE_FACET_VALUES:
         enter_from_facet_values()
+    elif mode == MODE_NEAR_ME_RADIUS:
+        enter_from_near_me_radius()
 
 
 def leave_now_playing():
@@ -2363,6 +2438,8 @@ render()
 start_ticker()
 threading.Thread(target=prefetch_all_weather, daemon=True).start()
 threading.Thread(target=prefetch_all_geo, daemon=True).start()
+if HOME_LOCATION is None:
+    threading.Thread(target=fetch_home_location, daemon=True).start()
 start_control_server()
 play_selected()  # resumes the last station if found above, else auto-plays the first on boot
 print("Browse: turn to browse, press to favorite. Back: menu. Hold Back: exit to launcher. Ctrl+C to quit.")
