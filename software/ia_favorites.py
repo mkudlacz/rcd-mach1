@@ -96,6 +96,40 @@ def is_starred(identifier):
     return identifier in STARRED_IDS
 
 
+# Device-local play count, separate from IA's own global "downloads" stat
+# already fetched per show (see FAVORITES_PATH/advancedsearch.php above) —
+# Matt, 2026-10-24: "add playcount to the ticker. keep the count of plays
+# from all IA users, but then add [an]other count of plays on the device.
+# e.g., XXX plays (all) and YYY plays (you)." Counted per show (once per
+# play_show() call, not per track within it), matching what IA's own
+# "downloads" stat actually measures — apples to apples.
+PLAY_COUNTS_PATH = os.path.join(_SOFTWARE_DIR, "ia_play_counts.json")
+
+
+def load_play_counts():
+    try:
+        with open(PLAY_COUNTS_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_play_counts():
+    try:
+        with open(PLAY_COUNTS_PATH, "w") as f:
+            json.dump(PLAY_COUNTS, f)
+    except Exception as e:
+        print("Warning: could not write ia_play_counts.json:", e)
+
+
+PLAY_COUNTS = load_play_counts()
+
+
+def record_play(identifier):
+    PLAY_COUNTS[identifier] = PLAY_COUNTS.get(identifier, 0) + 1
+    save_play_counts()
+
+
 def toggle_starred(identifier):
     if identifier in STARRED_IDS:
         STARRED_IDS.discard(identifier)
@@ -1518,11 +1552,17 @@ def day_context_fragments(date_key):
     weather can finish loading between ticks."""
     fragments = []
     downloads = selected_show.get("downloads") if selected_show else None
+    your_plays = PLAY_COUNTS.get(selected_show["identifier"], 0) if selected_show else 0
+    play_parts = []
     if downloads:
         try:
-            fragments.append(f"{int(downloads):,} plays")
+            play_parts.append(f"{int(downloads):,} plays (all)")
         except (ValueError, TypeError):
             pass
+    if your_plays:
+        play_parts.append(f"{your_plays} play{'s' if your_plays != 1 else ''} (you)")
+    if play_parts:
+        fragments.append(" · ".join(play_parts))
     ensure_day_weather_fresh(date_key)
     weather = _day_weather_cache.get(date_key)
     if weather:
@@ -1947,6 +1987,7 @@ def play_show(d):
     current_tracks = tracks
     current_venue = venue
     level = LEVEL_TRACKS
+    record_play(d["identifier"])
 
     date_key = (d.get("date") or "")[:10]
     context_fragment_index = 0
