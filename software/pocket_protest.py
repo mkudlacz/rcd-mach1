@@ -141,6 +141,7 @@ def tick_progress():
     # confirmed station_browser.py and ia_favorites.py stayed synced,
     # this app didn't, even with an episode actively playing).
     draw_now_playing()
+    session.persist_current_position()  # throttled internally (RESUME_PERSIST_INTERVAL) — cheap to call every tick
     progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
     progress_timer.daemon = True
     progress_timer.start()
@@ -686,6 +687,15 @@ back_btn.when_released = _on_back_released
 arm_backlight_sleep()
 apply_volume(volume)
 start_control_server()
+# Matt, 2026-10-24: "this is a pocket protest should resume playback
+# when launched" — this fires on every app start, which (same as every
+# app on this device) means every System Selector switch into this app,
+# not just a cold boot. resume_on_launch() only actually resumes if the
+# last episode played still has a live mid-episode resume point; falls
+# through to the normal treetop boot otherwise.
+if session.resume_on_launch():
+    log_event("play", episode=session.playing_ep["title"], era=session.playing_ep["era"])
+    ensure_progress_timer_running()
 render_screen()
 print(f"Loaded {len(session.episodes)} episodes across {len(session.year_list())} years.")
 print("Turn to browse, press to select. Back button (GPIO17) backs out a level. "
