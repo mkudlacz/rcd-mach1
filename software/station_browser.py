@@ -293,11 +293,41 @@ def haversine_miles(a, b):
     return 2 * r * math.asin(math.sqrt(h))
 
 
-def stations_near_me(radius):
+# "Stations near you that you haven't tried" — one of the simple
+# heuristics Matt asked for project-wide, 2026-10-24 ("love all of the
+# simple heuristics. let's do all of them"). Every call sign that's ever
+# actually played (any entry point — Presets, All Stations, a Discover
+# filter, boot resume, all funnel through play_selected()) gets recorded
+# here permanently; this is a superset, never cleared, so "tried" means
+# "ever tuned to," not "currently favorited" or "recently played."
+TRIED_CALLS_PATH = os.path.join(SOFTWARE_DIR, "station_tried_calls.json")
+try:
+    with open(TRIED_CALLS_PATH) as f:
+        TRIED_CALLS = set(json.load(f))
+except (FileNotFoundError, json.JSONDecodeError):
+    TRIED_CALLS = set()
+
+
+def save_tried_calls():
+    tmp = TRIED_CALLS_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(sorted(TRIED_CALLS), f)
+    os.replace(tmp, TRIED_CALLS_PATH)  # atomic, same pattern as station_browser_last.json
+
+
+def record_tried(call):
+    if call not in TRIED_CALLS:
+        TRIED_CALLS.add(call)
+        save_tried_calls()
+
+
+def stations_near_me(radius, unvisited_only=False):
     if HOME_LOCATION is None:
         return []
     results = []
     for s in ALL_STATIONS:
+        if unvisited_only and s["call"] in TRIED_CALLS:
+            continue
         coords = get_station_coords(s["call"])
         if coords is None:
             continue  # not geocoded yet — prefetch_all_geo() is still working through the roster
@@ -794,6 +824,7 @@ MODE_DISCOVER = "discover"
 MODE_STARRED_MENU = "starred_menu"
 MODE_FACET_VALUES = "facet_values"
 MODE_NEAR_ME_RADIUS = "near_me_radius"
+MODE_NEW_NEAR_ME_RADIUS = "new_near_me_radius"
 mode = MODE_NOW_PLAYING
 
 playing_list_kind = "presets"  # "presets" | "list" (All Stations, Starred, or a Discover filter — all the same shape)
@@ -826,7 +857,7 @@ def treetop_items():
 # groups the DB's finer-grained regional tags into fewer, more evenly
 # sized buckets than a raw state-by-state list would give (35 states, 14
 # of them with exactly one station — too sparse for a dial-driven list).
-DISCOVER_ITEMS = ["Near Me", "Format", "Region"]
+DISCOVER_ITEMS = ["Near Me", "New Near Me", "Format", "Region"]
 STARRED_MENU_ITEMS = ["All Starred", "Format", "Region"]
 TYPE_VALUES = ["College", "Public", "Community", "Freeform"]
 REGION_VALUES = ["New England", "Midwest", "California/Bay Area", "Mid-Atlantic",
@@ -1261,6 +1292,8 @@ def discover_label(item):
         # subset of 250mi, which is a subset of 500mi), so the union
         # across all three is just the count at the largest one.
         return f"Near Me ({len(stations_near_me(max(NEAR_ME_RADII)))})"
+    if item == "New Near Me":
+        return f"New Near Me ({len(stations_near_me(max(NEAR_ME_RADII), unvisited_only=True))})"
     if item == "Format":
         return f"Format ({facet_total_count('format', 'all')})"
     return f"Region ({facet_total_count('region', 'all')})"
@@ -1274,6 +1307,10 @@ def facet_value_label(value):
 
 def near_me_radius_label(radius):
     return f"{radius} mi ({len(stations_near_me(radius))})"
+
+
+def new_near_me_radius_label(radius):
+    return f"{radius} mi ({len(stations_near_me(radius, unvisited_only=True))})"
 
 
 def browse_row_label(s):
@@ -1310,6 +1347,8 @@ def render():
         draw_menu_list(title, values, browse_enc.steps % len(values), facet_value_label)
     elif mode == MODE_NEAR_ME_RADIUS:
         draw_menu_list("NEAR ME", NEAR_ME_RADII, browse_enc.steps % len(NEAR_ME_RADII), near_me_radius_label)
+    elif mode == MODE_NEW_NEAR_ME_RADIUS:
+        draw_menu_list("NEW NEAR ME", NEAR_ME_RADII, browse_enc.steps % len(NEAR_ME_RADII), new_near_me_radius_label)
     arm_idle_revert()
 
 
@@ -1726,6 +1765,7 @@ def play_selected():
         tune_timeout_timer.start()
         playing_call = call
         save_last_station(call)
+        record_tried(call)
         if revert_timer is not None:
             revert_timer.cancel()
             revert_timer = None
@@ -1766,6 +1806,8 @@ def tune_call(call):
             segments.append("Format" if active_facet == "format" else "Region")
         elif m == MODE_NEAR_ME_RADIUS:
             segments.append("Near Me")
+        elif m == MODE_NEW_NEAR_ME_RADIUS:
+            segments.append("New Near Me")
     segments.append(active_browse_list[0].title())
     playing_breadcrumb = segments
     playing_list_kind, playing_list_ref = "list", active_browse_list
@@ -1826,6 +1868,8 @@ def enter_from_discover():
     choice = DISCOVER_ITEMS[browse_enc.steps % len(DISCOVER_ITEMS)]
     if choice == "Near Me":
         enter_near_me_radius()
+    elif choice == "New Near Me":
+        enter_new_near_me_radius()
     elif choice == "Format":
         enter_facet_values("format", "all")
     else:  # "Region"
@@ -1849,6 +1893,26 @@ def enter_from_near_me_radius():
     # "does it need to include Near Me in the last bank?").
     radius = NEAR_ME_RADII[browse_enc.steps % len(NEAR_ME_RADII)]
     enter_filtered_list(f"{radius} MI", stations_near_me(radius))
+
+
+def enter_new_near_me_radius():
+    """"Stations near you that you haven't tried" — one of the simple
+    heuristics Matt asked for project-wide, 2026-10-24. Same radius-
+    submenu shape as Near Me itself, just filtered to stations never
+    recorded in TRIED_CALLS (see record_tried(), hooked into
+    play_selected())."""
+    push_nav()
+    global mode
+    mode = MODE_NEW_NEAR_ME_RADIUS
+    browse_enc.steps = 0
+    render()
+
+
+def enter_from_new_near_me_radius():
+    # Just the radius, same convention as enter_from_near_me_radius() —
+    # "New Near Me" already shows up as its own breadcrumb segment.
+    radius = NEAR_ME_RADII[browse_enc.steps % len(NEAR_ME_RADII)]
+    enter_filtered_list(f"{radius} MI", stations_near_me(radius, unvisited_only=True))
 
 
 def enter_starred_menu():
@@ -2055,6 +2119,8 @@ def on_browse_click():
         enter_from_facet_values()
     elif mode == MODE_NEAR_ME_RADIUS:
         enter_from_near_me_radius()
+    elif mode == MODE_NEW_NEAR_ME_RADIUS:
+        enter_from_new_near_me_radius()
 
 
 def leave_now_playing():
