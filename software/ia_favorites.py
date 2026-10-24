@@ -130,6 +130,46 @@ def record_play(identifier):
     save_play_counts()
 
 
+# "Shows you starred but never finished" — Matt, 2026-10-24, one of three
+# simple heuristics he asked for across the project ("love all of the
+# simple heuristics. let's do all of them" — scoped to this app only,
+# "don't implement that for the other two apps"). A show counts as
+# finished when its *last* track ends on its own (see watch_track()'s
+# should_advance check below) — not when the user just stops listening or
+# backs out mid-show, which leaves nothing recorded here at all, same as
+# "never played" would.
+COMPLETED_SHOWS_PATH = os.path.join(_SOFTWARE_DIR, "ia_completed_shows.json")
+
+
+def load_completed_shows():
+    try:
+        with open(COMPLETED_SHOWS_PATH) as f:
+            return set(json.load(f))
+    except Exception:
+        return set()
+
+
+def save_completed_shows():
+    try:
+        with open(COMPLETED_SHOWS_PATH, "w") as f:
+            json.dump(sorted(COMPLETED_SHOW_IDS), f)
+    except Exception as e:
+        print("Warning: could not write ia_completed_shows.json:", e)
+
+
+COMPLETED_SHOW_IDS = load_completed_shows()
+
+
+def record_show_completed(identifier):
+    if identifier not in COMPLETED_SHOW_IDS:
+        COMPLETED_SHOW_IDS.add(identifier)
+        save_completed_shows()
+
+
+def unfinished_favorites_shows():
+    return [d for d in starred_shows() if d["identifier"] not in COMPLETED_SHOW_IDS]
+
+
 def toggle_starred(identifier):
     if identifier in STARRED_IDS:
         STARRED_IDS.discard(identifier)
@@ -234,13 +274,21 @@ FLAT_LISTS = {
     "popular": ("Popular in the Archive", popular_shows),
     "new": ("New to the Archive", new_to_archive_shows),
     "based_on_favs": ("Based on Your Favs", based_on_favs_shows),
+    "unfinished_favs": ("Unfinished Favorites", unfinished_favorites_shows),
 }
 
 
 def discover_menu_kinds():
     """Order is Matt's own call, 2026-09-24: Based on Your Favs, Today (if
-    any), Popular, New."""
+    any), Popular, New. Unfinished Favorites added 2026-10-24 right after
+    Based on Your Favs — both are favorites-derived, so they sit together;
+    suppressed when empty, same "don't show an empty list" rule Today
+    already follows (every starred show finished, or nothing starred yet,
+    are both common early/steady states, not exceptions worth a blank
+    screen)."""
     kinds = ["based_on_favs"]
+    if unfinished_favorites_shows():
+        kinds.append("unfinished_favs")
     if today_in_archive_shows():
         kinds.append("today")
     kinds += ["popular", "new"]
@@ -808,6 +856,7 @@ FLAT_LIST_PARENT = {
     "popular": LEVEL_DISCOVER_MENU,
     "new": LEVEL_DISCOVER_MENU,
     "based_on_favs": LEVEL_DISCOVER_MENU,
+    "unfinished_favs": LEVEL_DISCOVER_MENU,
 }
 level = LEVEL_TREETOP
 active_flat_list = None  # key into FLAT_LISTS, set whenever level == LEVEL_FLAT_LIST
@@ -1919,9 +1968,14 @@ def watch_track(proc, idx):
         if current_proc is not proc:
             return  # superseded by a manual skip or a new show — not this watcher's call anymore
         should_advance = idx + 1 < len(current_tracks)
+        # The show just reached its own natural end (last track, not a
+        # manual skip — see record_show_completed()'s docstring above).
+        finished_identifier = selected_show["identifier"] if not should_advance and selected_show else None
         next_queued_show = active_queue.pop(0) if not should_advance and active_queue else None
     if shutting_down:
         return
+    if finished_identifier is not None:
+        record_show_completed(finished_identifier)
     if should_advance:
         play_track(idx + 1)
     elif next_queued_show is not None:
