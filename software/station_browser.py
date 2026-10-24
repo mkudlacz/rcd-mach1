@@ -1841,8 +1841,14 @@ def enter_near_me_radius():
 
 
 def enter_from_near_me_radius():
+    # Title is just the selected value, same convention
+    # enter_from_facet_values() uses below (e.g. "COLLEGE", not "Format
+    # · College") — the parent facet name already shows up as its own
+    # breadcrumb segment ("Discover | Near Me | ..."), so repeating it
+    # here was redundant (Matt, 2026-10-24, pointing at the breadcrumb:
+    # "does it need to include Near Me in the last bank?").
     radius = NEAR_ME_RADII[browse_enc.steps % len(NEAR_ME_RADII)]
-    enter_filtered_list(f"NEAR ME · {radius} MI", stations_near_me(radius))
+    enter_filtered_list(f"{radius} MI", stations_near_me(radius))
 
 
 def enter_starred_menu():
