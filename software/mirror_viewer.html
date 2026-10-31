@@ -4,7 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mach 1 Screen Mirror</title>
+
+<!-- Home-screen app (Matt, 2026-10-31: "add the mirror_viewer as a home
+     screen web app for my iphone"). apple-touch-icon is what iOS actually
+     uses for the home-screen tile; the manifest covers everything else
+     (name under the icon, standalone launch, theme color) and future-
+     proofs this for Android/other browsers too, not just iOS Safari. Icon
+     itself is hand-drawn PIL, same "no icon font/asset" convention every
+     on-device screen already uses (draw_gear_icon, draw_signal_bars,
+     draw_lock_icon) — a tuning-dial face in the device's own GOLD-on-BG
+     (201,162,39 / 17,17,17), echoing Left of the Dial's tick-mark tuning
+     bar. Source: scratchpad make_icon.py, not checked into the repo
+     itself (just the three rendered PNGs) since it's a one-off asset
+     generator, not app code.
+     apple-mobile-web-app-capable=yes launches with no Safari chrome
+     (address bar/tab strip) once added to the home screen — otherwise
+     iOS always opens Added-to-Home-Screen pages in a full browser tab.
+     status-bar-style="black" (not black-translucent) deliberately — that
+     avoids the extra safe-area-inset-top handling a notch/Dynamic Island
+     would need if the page content drew up under the status bar instead,
+     not worth the complexity for a utility control page. -->
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Mach 1">
+<meta name="theme-color" content="#111111">
+
 <style>
+  /* overscroll-behavior-y: contain — without this, dragging past the top/
+     bottom of the page rubber-bands into Safari's own pull-to-refresh/
+     bounce chrome, which reads as "this is a webpage" rather than "this
+     is an app." Standalone launch (apple-mobile-web-app-capable) already
+     removes the browser chrome itself; this removes the leftover browser
+     *gesture* behavior underneath it. -webkit-user-select:none on buttons
+     stops iOS's text-selection/callout popup on a long-press-and-hold
+     control tap, which otherwise interrupts a real button press with a
+     "Copy" bubble. */
+  html, body { overscroll-behavior-y: contain; }
+  button { -webkit-user-select: none; -webkit-touch-callout: none; }
+
   * { box-sizing: border-box; touch-action: manipulation; }
   body { background: #111; color: #ccc; font-family: -apple-system, sans-serif;
          display: flex; flex-direction: column; align-items: center;
