@@ -44,6 +44,7 @@ FAVORITES_PATH = os.environ.get("POCKET_PROTEST_FAVORITES", os.path.join(APP_DIR
 CHAPTERS_PATH = os.environ.get("POCKET_PROTEST_CHAPTERS", os.path.join(APP_DIR, "chapters.json"))
 RESUME_PATH = os.environ.get("POCKET_PROTEST_RESUME", os.path.join(APP_DIR, "pocket_protest_resume.json"))
 LAST_PLAYING_PATH = os.environ.get("POCKET_PROTEST_LAST_PLAYING", os.path.join(APP_DIR, "pocket_protest_last_playing.json"))
+RECENTLY_PLAYED_PATH = os.environ.get("POCKET_PROTEST_RECENTLY_PLAYED", os.path.join(APP_DIR, "pocket_protest_recently_played.json"))
 
 ERA_ORDER = ["The 1st Part", "This is a Pocket Protest", "Emergency Podcast Networx",
              "Pimps of Podcast Vol. 1", "Pimps of Podcast Vol. 1.5"]
@@ -62,7 +63,13 @@ MODE_DISCOVER = "discover"
 MODE_ALL_SHOWS = "all_shows"
 MODE_SHUFFLE = "shuffle"
 MODE_FAVORITES = "favorites"
-MODES = [MODE_DISCOVER, MODE_ALL_SHOWS, MODE_SHUFFLE, MODE_FAVORITES]
+# Matt, 2026-10-31: "recently played as a list at the root of every app...
+# this is not analytics as much as it is browser history" — same root-level
+# treetop entry as Discover/All Shows/Shuffle/Favorites, not tucked under
+# Discover, so it gets MODES treatment (generic back()-to-treetop handling)
+# rather than its own screen/mode pair.
+MODE_RECENTLY_PLAYED = "recently_played"
+MODES = [MODE_DISCOVER, MODE_ALL_SHOWS, MODE_SHUFFLE, MODE_FAVORITES, MODE_RECENTLY_PLAYED]
 # Not in MODES — Session.treetop_modes() appends it conditionally, only
 # while something's playing (Matt, 2026-09-24, same feature across all
 # three apps). Not in MODE_LABELS either; render.py's now_playing_label()
@@ -73,6 +80,7 @@ MODE_LABELS = {
     MODE_ALL_SHOWS: "All Shows",
     MODE_SHUFFLE: "Shuffle",
     MODE_FAVORITES: "Favorites",
+    MODE_RECENTLY_PLAYED: "Recently Played",
 }
 
 # Not top-level modes — reached only via SCREEN_DISCOVER_MENU — but still
@@ -619,6 +627,7 @@ class Session:
         self.resume_points = ResumePoints(RESUME_PATH)
         self._last_persist_at = 0.0
         self._last_playing_episode_id = self._load_last_playing()
+        self._recently_played = self._load_recently_played()  # {str(episode_id): last-played unix ts}
         self.player = Player(on_natural_end=self._on_natural_end)
 
         self.screen = SCREEN_TREETOP
@@ -694,6 +703,7 @@ class Session:
         self.persist_current_position(force=True)
         next_ep = self.playing_list[(idx + delta) % len(self.playing_list)]
         self.playing_ep = next_ep
+        self._record_recently_played(next_ep["id"])
         self.player.play(next_ep, resume_at=self.resume_points.get(next_ep["id"]))
 
     def select(self):
@@ -831,6 +841,45 @@ class Session:
         except Exception as e:
             print("Warning: could not write last-playing episode:", e)
 
+    def _load_recently_played(self):
+        try:
+            with open(RECENTLY_PLAYED_PATH) as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def _save_recently_played(self):
+        try:
+            tmp = RECENTLY_PLAYED_PATH + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(self._recently_played, f)
+            os.replace(tmp, RECENTLY_PLAYED_PATH)
+        except Exception as e:
+            print("Warning: could not write recently-played:", e)
+
+    def _record_recently_played(self, episode_id):
+        """"Recently played" as browser history, not analytics (Matt,
+        2026-10-31: "this is not analytics as much as it is browser
+        history") — one timestamp per episode, overwritten on every play,
+        not a log of every individual play event. Called at every real
+        point playback actually starts on a (possibly already-seen)
+        episode: a deliberate pick (_play_current), a manual skip
+        (_skip_playing), and a natural auto-advance (_on_natural_end) —
+        all three already call self.player.play() directly, same
+        repeated-call-site pattern persist_current_position(force=True)
+        already uses across this file rather than a single centralized
+        wrapper."""
+        self._recently_played[str(episode_id)] = time.time()
+        self._save_recently_played()
+
+    def recently_played_episodes(self):
+        """Most-recently-played first; each episode id appears at most
+        once, positioned by its LAST play — not a count, not first-played
+        (Matt: "if something was played multiple times, make it unique
+        and place it in the list based on last played")."""
+        ids = sorted(self._recently_played, key=self._recently_played.get, reverse=True)
+        return [self.by_id[int(i)] for i in ids if int(i) in self.by_id]
+
     def resume_on_launch(self):
         """Matt, 2026-10-24: "this is a pocket protest should resume
         playback when launched" — auto-starts playback on app startup
@@ -926,6 +975,9 @@ class Session:
             fav_ids = self.favorites.ids()
             self.list_items = [e for e in self.episodes if e["id"] in fav_ids]
             self.screen = SCREEN_EPISODE_LIST
+        elif mode == MODE_RECENTLY_PLAYED:
+            self.list_items = self.recently_played_episodes()
+            self.screen = SCREEN_EPISODE_LIST
         elif mode == MODE_YEARS:
             self.selected_year = None
             self.selected_month = None
@@ -961,6 +1013,7 @@ class Session:
         self.playing_ep = ep
         self.playing_list = list(self.list_items)
         self.screen = SCREEN_PLAYING
+        self._record_recently_played(ep["id"])
         self.player.play(ep, resume_at=self.resume_points.get(ep["id"]))
 
     def _on_natural_end(self, ep_id):
@@ -987,4 +1040,5 @@ class Session:
             return
         next_ep = self.playing_list[idx + 1]
         self.playing_ep = next_ep
+        self._record_recently_played(next_ep["id"])
         self.player.play(next_ep, resume_at=self.resume_points.get(next_ep["id"]))

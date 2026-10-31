@@ -130,6 +130,47 @@ def record_play(identifier):
     save_play_counts()
 
 
+# "Recently played" at the treetop root, browser-history style — Matt,
+# 2026-10-31: "recently played as a list at the root of every app...
+# this is not analytics as much as it is browser history. simple, sorted
+# from most recent to least recent... if something was played multiple
+# times, make it unique and place it in the list based on last played."
+# One timestamp per show, overwritten on every play — not a count (that's
+# PLAY_COUNTS above, a separate, already-shipped feature) and not a log
+# of every play event.
+RECENTLY_PLAYED_PATH = os.path.join(_SOFTWARE_DIR, "ia_recently_played.json")
+
+
+def load_recently_played():
+    try:
+        with open(RECENTLY_PLAYED_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_recently_played():
+    try:
+        with open(RECENTLY_PLAYED_PATH, "w") as f:
+            json.dump(RECENTLY_PLAYED, f)
+    except Exception as e:
+        print("Warning: could not write ia_recently_played.json:", e)
+
+
+RECENTLY_PLAYED = load_recently_played()
+
+
+def record_show_played(identifier):
+    RECENTLY_PLAYED[identifier] = time.time()
+    save_recently_played()
+
+
+def recently_played_shows():
+    all_shows = {d["identifier"]: d for shows in artists.values() for d in shows}
+    ids = sorted(RECENTLY_PLAYED, key=RECENTLY_PLAYED.get, reverse=True)
+    return [all_shows[i] for i in ids if i in all_shows]
+
+
 # "Shows you starred but never finished" — Matt, 2026-10-24, one of three
 # simple heuristics he asked for across the project ("love all of the
 # simple heuristics. let's do all of them" — scoped to this app only,
@@ -275,6 +316,7 @@ FLAT_LISTS = {
     "new": ("New to the Archive", new_to_archive_shows),
     "based_on_favs": ("Based on Your Favs", based_on_favs_shows),
     "unfinished_favs": ("Unfinished Favorites", unfinished_favorites_shows),
+    "recently_played": ("Recently Played", recently_played_shows),
 }
 
 
@@ -812,7 +854,7 @@ LEVEL_TREETOP = -1  # BROWSE landing page, added 2026-09-24 — matches
 # yet. "Shuffle" -> "Shuffle All" same day, to read clearly distinct from
 # Favorites' own local Shuffle sentinel (which shuffles just the starred
 # shows, not everything).
-TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle All", "Favorites"]
+TREETOP_ITEMS = ["Discover", "All Artists", "Shuffle All", "Favorites", "Recently Played"]
 
 
 def now_playing_label():
@@ -857,6 +899,7 @@ FLAT_LIST_PARENT = {
     "new": LEVEL_DISCOVER_MENU,
     "based_on_favs": LEVEL_DISCOVER_MENU,
     "unfinished_favs": LEVEL_DISCOVER_MENU,
+    "recently_played": LEVEL_TREETOP,
 }
 level = LEVEL_TREETOP
 active_flat_list = None  # key into FLAT_LISTS, set whenever level == LEVEL_FLAT_LIST
@@ -2042,6 +2085,7 @@ def play_show(d):
     current_venue = venue
     level = LEVEL_TRACKS
     record_play(d["identifier"])
+    record_show_played(d["identifier"])
 
     date_key = (d.get("date") or "")[:10]
     context_fragment_index = 0
@@ -2107,8 +2151,11 @@ def on_browse_pressed():
             level = LEVEL_ARTIST_LETTERS
         elif choice == "Discover":
             level = LEVEL_DISCOVER_MENU
-        else:  # "Favorites"
+        elif choice == "Favorites":
             active_flat_list = "starred"
+            level = LEVEL_FLAT_LIST
+        else:  # "Recently Played"
+            active_flat_list = "recently_played"
             level = LEVEL_FLAT_LIST
         browse_enc.steps = 0
         draw_list()
@@ -2225,7 +2272,13 @@ def on_back_pressed():
             parent = FLAT_LIST_PARENT[active_flat_list]
             level = parent
             if parent == LEVEL_TREETOP:
-                browse_enc.steps = TREETOP_ITEMS.index("Favorites")
+                # Was hardcoded to "Favorites" — the only LEVEL_TREETOP-
+                # parented flat list until "recently_played" joined it
+                # here 2026-10-31. Fixed to resolve whichever one is
+                # actually active via its own FLAT_LISTS label, which
+                # always matches its TREETOP_ITEMS entry verbatim
+                # ("Favorites", "Recently Played").
+                browse_enc.steps = TREETOP_ITEMS.index(FLAT_LISTS[active_flat_list][0])
             else:
                 kinds = discover_menu_kinds()
                 browse_enc.steps = kinds.index(active_flat_list) if active_flat_list in kinds else 0

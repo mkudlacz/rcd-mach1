@@ -321,6 +321,40 @@ def record_tried(call):
         save_tried_calls()
 
 
+# "Recently played" at the treetop root, browser-history style — Matt,
+# 2026-10-31: "recently played as a list at the root of every app...
+# this is not analytics as much as it is browser history. simple, sorted
+# from most recent to least recent... if something was played multiple
+# times, make it unique and place it in the list based on last played."
+# One timestamp per call sign, overwritten on every tune — not a count,
+# not a log of every tune event. Separate from TRIED_CALLS above (that's
+# an unordered, never-shrinking set used only to filter "New Near Me";
+# this is an ordered recency map with a different purpose).
+RECENTLY_PLAYED_PATH = os.path.join(SOFTWARE_DIR, "station_recently_played.json")
+try:
+    with open(RECENTLY_PLAYED_PATH) as f:
+        RECENTLY_PLAYED = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    RECENTLY_PLAYED = {}
+
+
+def save_recently_played():
+    tmp = RECENTLY_PLAYED_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(RECENTLY_PLAYED, f)
+    os.replace(tmp, RECENTLY_PLAYED_PATH)  # atomic, same pattern as station_browser_last.json
+
+
+def record_recently_played(call):
+    RECENTLY_PLAYED[call] = time.time()
+    save_recently_played()
+
+
+def recently_played_stations():
+    ids = sorted(RECENTLY_PLAYED, key=RECENTLY_PLAYED.get, reverse=True)
+    return [STATIONS_BY_CALL[c] for c in ids if c in STATIONS_BY_CALL]
+
+
 def stations_near_me(radius, unvisited_only=False):
     if HOME_LOCATION is None:
         return []
@@ -835,7 +869,7 @@ playing_breadcrumb = ["Presets"]  # the whole path, e.g. ["Discover", "Region", 
 
 detail_station = None
 
-TREETOP_ITEMS = ["Presets", "Discover", "All Stations", "Starred"]
+TREETOP_ITEMS = ["Presets", "Discover", "All Stations", "Starred", "Recently Played"]
 
 
 def treetop_items():
@@ -1274,6 +1308,8 @@ def treetop_label(item):
         return f"All Stations ({len(ALL_STATIONS)})"
     if item == "Starred":
         return f"Starred ({len(favorite_calls)})"
+    if item == "Recently Played":
+        return f"Recently Played ({len(RECENTLY_PLAYED)})"
     return f"Discover ({len(ALL_STATIONS)})"  # same pool All Stations browses, just filtered views into it
 
 
@@ -1766,6 +1802,7 @@ def play_selected():
         playing_call = call
         save_last_station(call)
         record_tried(call)
+        record_recently_played(call)
         if revert_timer is not None:
             revert_timer.cancel()
             revert_timer = None
@@ -2060,6 +2097,8 @@ def enter_from_treetop():
         enter_discover()
     elif choice == "Starred":
         enter_starred_menu()
+    elif choice == "Recently Played":
+        enter_filtered_list("RECENTLY PLAYED", recently_played_stations())
     else:  # "Presets"
         enter_presets()
 
