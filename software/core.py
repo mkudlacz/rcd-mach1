@@ -516,18 +516,88 @@ class Player:
                 # yet at 0.2s on a loaded Pi, the seek silently no-ops
                 # (_send_ipc's own fire-and-forget tolerance) and the
                 # episode keeps playing from 0:00 with the screen showing
-                # the resumed time anyway. Poll for the socket file mpv
-                # creates instead of guessing a fixed delay; guards
-                # against a superseding play() in between by checking
-                # identity before sending.
+                # the resumed time anyway.
+                #
+                # Fixed 2026-10-31 (Matt, reproduced live via a real
+                # Recently Played selection: screen showed "29:33"
+                # remaining — a resumed position — while mpv's own IPC
+                # time-pos was genuinely 0.0): checking os.path.exists(
+                # ipc_path) once before a single connect attempt has a
+                # real TOCTOU gap — the socket FILE can exist slightly
+                # before mpv's bind()/listen() is actually ready to
+                # accept a connection, so the existence check passes but
+                # the immediately-following connect still raises ENOENT
+                # (confirmed live: "mpv IPC command failed: [Errno 2] No
+                # such file or directory", twice, matching two real
+                # failed resumes). Retrying the actual connect+send
+                # itself in a loop — not just a pre-check — closes that
+                # gap: each iteration either succeeds outright or fails
+                # and retries, with no separate "looks ready" step that
+                # can go stale between checking and using it.
+                # A second, independent race lives one level deeper than the
+                # connection itself, found the same day debugging the first:
+                # mpv's IPC socket accepts a connection before mpv's own
+                # demuxer has necessarily finished enough of this file to
+                # honor a seek — a connected socket doesn't mean the command
+                # will succeed. mpv also freely interleaves unsolicited
+                # event lines (e.g. {"event":"start-file",...}, no
+                # "request_id" key at all) with actual command replies on
+                # the same connection, so a single recv() can easily catch
+                # an event instead of the reply — confirmed live: one
+                # attempt's "reply" was literally a start-file event, not a
+                # response to the seek at all, and a separate attempt did
+                # get a real reply but it was {"error":"error running
+                # command"} — a genuine failure, not a misread. A fixed
+                # request_id (not mpv's default 0, which ordinary events
+                # don't carry but could collide with unrelated traffic)
+                # lets this code tell "that's my reply" apart from
+                # everything else arriving on the socket, and a failed
+                # reply now retries the whole attempt instead of being
+                # mistaken for success just because the bytes went out
+                # without a socket-level exception.
                 ipc_path = self._ipc_path
+
+                def _read_ipc_reply(s, want_request_id, deadline):
+                    buf = b""
+                    while time.time() < deadline:
+                        try:
+                            s.settimeout(max(0.05, deadline - time.time()))
+                            chunk = s.recv(4096)
+                        except Exception:
+                            return None
+                        if not chunk:
+                            return None
+                        buf += chunk
+                        while b"\n" in buf:
+                            line, buf = buf.split(b"\n", 1)
+                            if not line.strip():
+                                continue
+                            try:
+                                msg = json.loads(line)
+                            except Exception:
+                                continue
+                            if msg.get("request_id") == want_request_id:
+                                return msg
+                    return None
 
                 def _delayed_seek(proc=proc, resume_at=resume_at, ipc_path=ipc_path):
                     deadline = time.time() + 3.0
-                    while time.time() < deadline and not os.path.exists(ipc_path):
-                        time.sleep(0.05)
-                    if self._proc is proc:
-                        self._send_ipc(["seek", resume_at, "absolute"])
+                    while time.time() < deadline:
+                        if self._proc is not proc:
+                            return  # superseded by a newer play() — this seek no longer applies
+                        try:
+                            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                                s.settimeout(1)
+                                s.connect(ipc_path)
+                                cmd = {"command": ["seek", resume_at, "absolute"], "request_id": 1}
+                                s.sendall((json.dumps(cmd) + "\n").encode())
+                                reply = _read_ipc_reply(s, want_request_id=1, deadline=min(deadline, time.time() + 1.0))
+                                if reply is not None and reply.get("error") == "success":
+                                    return  # confirmed — mpv actually accepted the seek
+                        except Exception:
+                            pass
+                        time.sleep(0.1)
+                    print(f"mpv resume seek never confirmed success within deadline (ipc_path={ipc_path})")
                 threading.Thread(target=_delayed_seek, daemon=True).start()
         threading.Thread(target=self._watch, args=(proc, ep["id"]), daemon=True).start()
 
