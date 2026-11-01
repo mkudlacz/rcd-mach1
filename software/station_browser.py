@@ -1163,8 +1163,21 @@ def draw_menu_list(title, items, idx, label_fn, title_font=None):
             show(canvas)
             return
 
-        row_h = 30
-        visible = 5
+        # row_h shaved from 30 to 29, visible bumped 5->6 (Matt,
+        # 2026-10-31: "Now playing drifted off of the list on root. Can't
+        # we fit that row in the open space at the bottom of the page 1
+        # list?") — adding Recently Played to the treetop the same day
+        # grew it to 6 entries once something's playing (TREETOP_ITEMS +
+        # the conditional trailing "Now Playing" row), overflowing the
+        # old 5-row window. At row_h=30 six rows would land exactly on
+        # the border (58 + 6*30 = 238 vs. the border at 232,
+        # BORDER_INSET=8) — 6px over. Dropping to 29 lands it exactly on
+        # the border instead (58 + 6*29 = 232), a 1px-per-row difference
+        # too small to read as a design change, applied uniformly since
+        # this is the shared geometry every list in this app draws with,
+        # not a treetop-only special case.
+        row_h = 29
+        visible = 6
         start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
         list_top = 58
         inner_w = SCREEN_W - 2 * PAD

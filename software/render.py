@@ -475,7 +475,15 @@ def draw_list(session):
 
     idx = session.cursor
     row_h = 28
-    visible = 5  # matches ia_favorites.py's draw_list — 6 was this app's own invention
+    # 6, not 5 (Matt, 2026-10-31: "Now playing drifted off of the list on
+    # root. Can't we fit that row in the open space at the bottom of the
+    # page 1 list?") — adding Recently Played to the treetop the same day
+    # grew it to 6 entries once something's playing (MODES + the
+    # conditional trailing MODE_NOW_PLAYING row), overflowing the old
+    # 5-row window. 6 rows at this row_h genuinely fit the screen:
+    # list_top(58) + 6*row_h(28) = 226, inside the border at 232
+    # (BORDER_INSET=8) — matches ia_favorites.py's draw_list.
+    visible = 6
     start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
     list_top = 58
     inner_w = SCREEN_W - 2 * PAD
