@@ -165,6 +165,35 @@ def record_show_played(identifier):
     save_recently_played()
 
 
+# Tape-deck sound cues (Matt, 2026-11-01: "every time you started a show...
+# you heard [a tape being inserted]... every time you stopped a show (or
+# the last track concluded) it played [a tape deck's door being opened]...
+# quick and unobtrusive... it will just happen and not change any part of
+# what they've selected"). Both clips are ~1.1s. Fire-and-forget, same
+# convention as launcher_server.py's boot chime — a separate mpg123
+# process, never tracked in current_proc/watch_track()'s state machine, so
+# it can't interfere with resume points, natural-end detection, or
+# anything else that cares what's "really" playing.
+TAPE_START_PATH = os.path.join(_SOFTWARE_DIR, "ctg_tape_start.mp3")
+TAPE_END_PATH = os.path.join(_SOFTWARE_DIR, "ctg_tape_end.mp3")
+
+
+def play_tape_sound(path):
+    """Fire-and-forget, but still reaped — confirmed live the first
+    version left a zombie `[mpg123] <defunct>` process behind every
+    single time (Popen() with nothing ever calling .wait()/.poll() on
+    it doesn't collect the exit status once the ~1.1s clip finishes).
+    One zombie is nothing, but this fires on every show start/end, not
+    once per boot like launcher_server.py's boot chime — a real
+    listening session would accumulate dozens. A tiny daemon thread
+    just to wait() it keeps this fully non-blocking for the caller
+    while still cleaning up after itself."""
+    if not os.path.exists(path):
+        return
+    proc = subprocess.Popen(["mpg123", "-q", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    threading.Thread(target=proc.wait, daemon=True).start()
+
+
 def recently_played_shows():
     all_shows = {d["identifier"]: d for shows in artists.values() for d in shows}
     ids = sorted(RECENTLY_PLAYED, key=RECENTLY_PLAYED.get, reverse=True)
@@ -2195,6 +2224,7 @@ def watch_track(proc, idx):
         # correctly drops the treetop's "Now Playing" row, since nothing
         # actually is anymore.
         stop_playback()
+        play_tape_sound(TAPE_END_PATH)
         level = LEVEL_TREETOP
         browse_enc.steps = 0
         draw_list()
@@ -2256,6 +2286,12 @@ def play_show(d):
     if not tracks:
         print("No playable tracks found for this show.")
         return
+    if selected_show is not None and selected_show["identifier"] != d["identifier"]:
+        # A different show was already playing — it's being swapped out
+        # for this one, so it gets the "stopped" cue too, not just a
+        # natural track-12-of-12 ending.
+        play_tape_sound(TAPE_END_PATH)
+    play_tape_sound(TAPE_START_PATH)
     selected_show = d
     playing_artist = selected_artist
     playing_year = selected_year
