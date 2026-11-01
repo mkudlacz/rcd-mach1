@@ -211,6 +211,119 @@ def unfinished_favorites_shows():
     return [d for d in starred_shows() if d["identifier"] not in COMPLETED_SHOW_IDS]
 
 
+# Resume points — {show identifier: track index} for a show you stepped
+# away from mid-play (Matt, 2026-10-05: "it could just return the user to
+# the beginning of the track that was playing"). Restored 2026-10-31
+# after being stripped 2026-10-05 — Matt: "bring chicago tape guy back."
+# Simpler than Pocket Protest's elapsed-seconds version since there's no
+# in-track seek here — just remember which track, then play_track()
+# starts a fresh mpg123 process on that track directly. That also means
+# none of Pocket Protest's mpv-IPC seek races apply here at all — no
+# socket, no async confirmation, nothing to retry.
+RESUME_PATH = os.path.join(_SOFTWARE_DIR, "ia_favorites_resume.json")
+
+
+def load_resume_points():
+    try:
+        with open(RESUME_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_resume_points():
+    try:
+        tmp = RESUME_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(RESUME_POINTS, f)
+        os.replace(tmp, RESUME_PATH)
+    except Exception as e:
+        print("Warning: could not write ia_favorites_resume.json:", e)
+
+
+RESUME_POINTS = load_resume_points()
+
+# Real bug found 2026-10-05 (Matt: "chicago tape guy hangs when you return
+# to a show with play data — the whole list is frozen"): play_track() —
+# called on *every single detent* while turning Browse to skip through a
+# show's tracks, the app's core "scroll to skip" interaction — used to
+# call set_resume_point() synchronously, writing to disk, *while holding
+# playback_lock*, the same lock watch_track()'s background thread needs.
+# Spin the dial through a 20+ track show and every detent queued a real
+# SD-card write behind that lock — not a true deadlock, but a worsening
+# backlog of lock waits that reads exactly like "frozen, can't do
+# anything." Fixed by debouncing the actual disk write off the hot path
+# entirely: the in-memory dict updates instantly (so get/has_resume_point
+# are always correct immediately), but the write to disk only fires
+# after RESUME_SAVE_DEBOUNCE seconds of no further track changes, on its
+# own thread, never inside playback_lock.
+RESUME_SAVE_DEBOUNCE = 2.0
+_resume_save_timer = None
+
+
+def _flush_resume_save():
+    global _resume_save_timer
+    _resume_save_timer = None
+    save_resume_points()
+
+
+def set_resume_point(identifier, track_index, total_tracks):
+    global _resume_save_timer
+    RESUME_POINTS[identifier] = {"track": track_index, "of": total_tracks}
+    if _resume_save_timer is not None:
+        _resume_save_timer.cancel()
+    _resume_save_timer = threading.Timer(RESUME_SAVE_DEBOUNCE, _flush_resume_save)
+    _resume_save_timer.daemon = True
+    _resume_save_timer.start()
+
+
+def get_resume_point(identifier):
+    """Returns the track index to resume at, or None. RESUME_POINTS
+    stores {"track": idx, "of": total_tracks} per show — tolerates a
+    bare int too (the original 2026-10-05 format, briefly also what
+    2026-10-31's restoration first used again before this same-day
+    follow-up) so a leftover old-format entry on disk doesn't crash."""
+    point = RESUME_POINTS.get(identifier)
+    if point is None:
+        return None
+    return point["track"] if isinstance(point, dict) else point
+
+
+def resume_fraction(identifier):
+    """0-1 progress for the visual cue on a show row — same proportional
+    sliver Pocket Protest's own resume indicator uses, added 2026-10-31
+    (Matt: "why not just use the same indicator as in TIIAP and show a
+    yellow progress line that is scaled to x of y tracks"). Unlike Pocket
+    Protest, which already has duration_seconds for every episode in its
+    static episodes.json, a show's total track count here isn't known
+    without fetching its metadata — but set_resume_point() captures it
+    for free at the moment it's called (len(current_tracks) is already
+    in hand), so no extra per-row fetch is needed to size this."""
+    point = RESUME_POINTS.get(identifier)
+    if not isinstance(point, dict):
+        return None  # bare-int legacy entry — no "of" to compute a fraction from
+    total = point.get("of")
+    if not total:
+        return None
+    return max(0.0, min(1.0, point["track"] / total))
+
+
+def clear_resume_point(identifier):
+    """Not debounced — this only fires once per full show completion
+    (watch_track() reaching the real end with nothing queued after it),
+    nowhere near the hot per-detent path set_resume_point() is on, so an
+    immediate write costs nothing. Also cancels any pending debounced
+    save so a delayed write can't resurrect a track index for a show
+    that just legitimately finished."""
+    global _resume_save_timer
+    if _resume_save_timer is not None:
+        _resume_save_timer.cancel()
+        _resume_save_timer = None
+    if identifier in RESUME_POINTS:
+        del RESUME_POINTS[identifier]
+    save_resume_points()
+
+
 def toggle_starred(identifier):
     if identifier in STARRED_IDS:
         STARRED_IDS.discard(identifier)
@@ -1347,7 +1460,15 @@ def draw_list():
             return
 
         row_h = 28
-        visible = 5
+        # 6, not 5 (Matt, 2026-10-31: "Now playing drifted off of the list
+        # on root. Can't we fit that row in the open space at the bottom
+        # of the page 1 list?") — adding Recently Played to the treetop
+        # the same day grew it to 6 entries once something's playing
+        # (TREETOP_ITEMS + the conditional trailing "Now Playing" row),
+        # overflowing the old 5-row window into a second scroll page. 6
+        # rows at this row_h genuinely fit the screen: list_top(58) +
+        # 6*row_h(28) = 226, inside the border at 232 (BORDER_INSET=8).
+        visible = 6
         start = max(0, min(idx - visible // 2, max(0, len(items) - visible)))
         list_top = 58
         inner_w = SCREEN_W - 2 * PAD
@@ -1400,6 +1521,25 @@ def draw_list():
                 text_y = row_y + (row_h - line_height(font_item)) / 2
                 label = truncate_to_width(draw, label, font_item, inner_w)
                 draw.text((PAD, text_y), label, font=font_item, fill=DIM)
+                # Resume-progress indicator — a thin gold sliver along the
+                # bottom of the row, same visual language as Pocket
+                # Protest's own resume cue (Matt, 2026-10-31: "use the
+                # same indicator as in TIIAP and show a yellow progress
+                # line that is scaled to x of y tracks"). Was a plain
+                # dot at first restoration earlier the same day — a show's
+                # total track count isn't known for a row the user hasn't
+                # opened without fetching its metadata, but
+                # set_resume_point() already captures it for free at save
+                # time (len(current_tracks) is in hand right there), so
+                # resume_fraction() needs no extra per-row fetch. Guarded
+                # against the Play All/Shuffle sentinel rows, which have
+                # no "identifier" to look up.
+                is_real_show = items[i] is not PLAY_ALL_SENTINEL and items[i] is not SHUFFLE_SENTINEL
+                if level in (LEVEL_SHOWS, LEVEL_FLAT_LIST) and is_real_show:
+                    frac = resume_fraction(items[i]["identifier"])
+                    if frac is not None:
+                        bar_y = row_y + row_h - 2
+                        draw.line([(PAD, bar_y), (PAD + frac * inner_w, bar_y)], fill=GOLD, width=2)
 
         # No more "press to select" / "Playing: X" footer at all here
         # (Matt, 2026-09-24: "get rid of all of the 'press to select'
@@ -2004,6 +2144,7 @@ def watch_track(proc, idx):
     declaration — and computing it here (not after releasing the lock)
     keeps it in the same serialized check as should_advance, for the same
     reason that check itself has to be lock-protected."""
+    global level
     proc.wait()
     if shutting_down:
         return  # app is on its way out — don't spawn a new process behind its back
@@ -2018,11 +2159,46 @@ def watch_track(proc, idx):
     if shutting_down:
         return
     if finished_identifier is not None:
-        record_show_completed(finished_identifier)
+        # The show genuinely ended here — last track, nothing queued after
+        # it — so its resume point is stale rather than useful; clear it
+        # now, outside the lock (same as record_show_completed() above,
+        # neither is on the hot per-detent path set_resume_point() is on).
+        clear_resume_point(finished_identifier)
     if should_advance:
         play_track(idx + 1)
     elif next_queued_show is not None:
         play_show(next_queued_show)
+    elif finished_identifier is not None:
+        # A show ending on its own, with no Play All/Shuffle queue behind
+        # it, used to just silently stop — no logic for it at all (Matt,
+        # 2026-10-31: "there seems to be no logic for when a show ends. I
+        # think it should go back to root... as if a tape had ended").
+        # Lands on the treetop specifically, not wherever Back would
+        # return to — a tape ending and pressing Back are different
+        # gestures; this one goes all the way home.
+        #
+        # Real bug found 2026-11-01 (Matt: "just finished an Air Miami
+        # show... sitting at a completed track view, not returning to
+        # root"): this originally just set level and rendered, without
+        # calling stop_playback() first — current_proc was left holding a
+        # stale reference to the already-exited mpg123 process (exiting on
+        # its own doesn't make the variable None; only stop_playback()
+        # does that). arm_idle_revert() below unconditionally re-arms
+        # whenever current_proc is not None, and 8 seconds later its timer
+        # (revert_to_now_playing(), built for "the user briefly browsed
+        # away from an ACTIVELY playing show") fired, saw that same stale
+        # non-None current_proc, and snapped level straight back to
+        # LEVEL_TRACKS — undoing this block every single time, silently,
+        # with nothing logged. stop_playback() here is a no-op on the
+        # process itself (already exited) but correctly clears current_proc
+        # to None, which both stops idle-revert from re-arming at all and
+        # correctly drops the treetop's "Now Playing" row, since nothing
+        # actually is anymore.
+        stop_playback()
+        level = LEVEL_TREETOP
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
 
 
 def play_track(idx):
@@ -2044,6 +2220,8 @@ def play_track(idx):
         paused = False  # a new track always starts playing, even if the last one was paused
         pause_started_at = None
         accumulated_pause = 0.0
+        if selected_show is not None:
+            set_resume_point(selected_show["identifier"], idx, len(current_tracks))
         log_event("track_change", track=idx + 1, of=len(current_tracks), title=current_tracks[idx]["title"], show=selected_show)
         current_proc = subprocess.Popen(["mpg123", "-q", current_tracks[idx]["url"]])
         threading.Thread(target=watch_track, args=(current_proc, idx), daemon=True).start()
@@ -2093,8 +2271,10 @@ def play_show(d):
     context_phase_start = time.time()
     ensure_day_weather_fresh(date_key)
 
-    browse_enc.steps = 0
-    play_track(0)
+    resume_idx = get_resume_point(d["identifier"])
+    start_idx = resume_idx if resume_idx is not None and resume_idx < len(tracks) else 0
+    browse_enc.steps = start_idx
+    play_track(start_idx)
 
 
 def on_rotate():
@@ -2752,7 +2932,51 @@ apply_volume(volume)
 # No explicit start for the context row's ticker — it lazily arms itself
 # the first time draw_context_row() actually runs (ensure_context_ticker_running).
 
-draw_list()
+# "Like a radio" auto-launch (Matt, 2026-10-31: "make the interaction
+# like a radio in all apps. when you choose something, something starts
+# playing from that app and it's an attempt to resume something you
+# already like" — "resume whatever was last playing. if nothing was
+# playing, resume something from the recently played list"). Both rules
+# collapse into this one call: play_show() already resumes from
+# get_resume_point() if the most-recently-played show still has a live
+# one (it was "last playing," not yet finished), or starts fresh at
+# track 0 if not (nothing was genuinely mid-play, so just begin
+# something from the list) — the same unified behavior already used for
+# every *manual* re-selection of a show, just triggered once at boot.
+# Left of the Dial already does the equivalent (auto-plays the last/
+# first station on boot); this brings Chicago Tape Guy in line with it.
+_auto_launch_shows = recently_played_shows()
+if _auto_launch_shows:
+    # Real bug found 2026-10-31 testing this exact auto-launch: calling
+    # play_show() directly, the way this originally shipped, leaves
+    # active_flat_list/came_from_flat_list/came_from_shuffle/active_queue/
+    # queue_label all at their class defaults (None/False/[]/None) since
+    # none of the normal entry points (on_browse_pressed()'s
+    # LEVEL_FLAT_LIST branch, Play All, Shuffle) ever ran — those are what
+    # every manual show-selection path sets before calling play_show(),
+    # and several Back-navigation branches (on_back_pressed() leaving
+    # LEVEL_TRACKS or LEVEL_SHOWS) assume they're already correctly
+    # populated, in particular that selected_artist/selected_year are
+    # real values once you're backing out of an Artist/Year-reached show.
+    # Confirmed live: backing out twice from an auto-launched show
+    # crashed on_back_pressed() and the track-scroll ticker over and over
+    # with "'NoneType' object has no attribute 'upper'" at
+    # `title = selected_artist.upper()` (LEVEL_YEARS), stuck the screen
+    # entirely. Setting the exact same state on_browse_pressed()'s own
+    # LEVEL_FLAT_LIST branch sets before its play_show() call — as if the
+    # user had manually selected this show from Recently Played — makes
+    # Back behave identically and correctly either way.
+    active_flat_list = "recently_played"
+    came_from_flat_list = "recently_played"
+    came_from_shuffle = False
+    active_queue = []
+    queue_label = None
+    play_show(_auto_launch_shows[0])
+if level == LEVEL_TREETOP:
+    # Either there's no play history yet (first-ever boot) or play_show()
+    # above failed (e.g. offline) and silently returned without changing
+    # level — either way, fall back to the normal treetop landing.
+    draw_list()
 print("Turn to browse, press to select/play. Back button backs out a level. "
       "In a show, turning Browse skips tracks directly. Ctrl+C to quit.")
 
@@ -2763,4 +2987,5 @@ except KeyboardInterrupt:
 finally:
     shutting_down = True  # defense-in-depth for a direct Ctrl+C, not just remote_kill()
     stop_playback()
+    save_resume_points()  # flush any debounced resume-point write (see RESUME_SAVE_DEBOUNCE) before exit
     disp.module_exit()
