@@ -770,6 +770,22 @@ class Session:
             idx = ids.index(self.playing_ep["id"])
         except ValueError:
             return
+        # CD-player "previous" convention (Matt, 2026-11-01: "a dial turn
+        # backwards on a podcast during playback at a later point in the
+        # show to restart the show. like a cd player. i don't think
+        # scrubbing should be the solution in that situation") — a
+        # backward turn once you're meaningfully into an episode restarts
+        # THIS episode from 0:00 rather than jumping to the previous one;
+        # only a backward turn within the first RESUME_EDGE_SECONDS
+        # actually goes to the previous episode. Reuses that same
+        # threshold rather than inventing a new one — it already means
+        # "not meaningfully into this yet," the same judgment call this
+        # needs. Forward skip is untouched; CD players don't have a
+        # "restart" behavior for next, only previous.
+        if delta < 0 and self.player.elapsed() > self.RESUME_EDGE_SECONDS:
+            self.player.play(self.playing_ep, resume_at=None)
+            self._record_recently_played(self.playing_ep["id"])
+            return
         self.persist_current_position(force=True)
         next_ep = self.playing_list[(idx + delta) % len(self.playing_list)]
         self.playing_ep = next_ep
@@ -977,6 +993,30 @@ class Session:
         self.playing_list = [ep]
         self.screen = SCREEN_PLAYING
         self.player.play(ep, resume_at=resume_at)
+        return True
+
+    def play_most_recently_played(self):
+        """Tier 2 of the "radio" auto-launch (Matt, 2026-10-31: "resume
+        whatever was last playing. if nothing was playing, resume
+        something from the recently played list... when you choose
+        something, something starts playing from that app"). Only
+        reached if resume_on_launch() found nothing genuinely mid-play
+        (nothing's ever been played, or the last thing played already
+        finished and had its resume point cleared). Falls back to the
+        top of Recently Played, started the normal way _play_current()
+        always starts anything — which itself resumes from
+        resume_points if THIS episode happens to still have its own
+        saved position, or begins at 0:00 if not. list_items/mode are
+        set to the full Recently Played list, not just this one
+        episode, so Back from here lands on that list rather than a
+        dead-end single-item screen."""
+        recent = self.recently_played_episodes()
+        if not recent:
+            return False
+        self.mode = MODE_RECENTLY_PLAYED
+        self.list_items = recent
+        self.cursor = 0
+        self._play_current()
         return True
 
     def resume_fraction(self, ep_id):

@@ -574,7 +574,9 @@ vol_btn = Button(26, bounce_time=0.15, hold_time=HOLD_TIME)
 # holding Browse; Back also exits it (see on_back_pressed above). Lives
 # here, not on core.Session, since it's purely an input-mode concept, not
 # navigation state core.py's four-call frontend contract needs to know about.
-SCRUB_SEEK_SECONDS = 10
+SCRUB_SEEK_SECONDS = 30  # Matt, 2026-10-31: 10s/click took ~200 clicks to cross a
+                          # ~33min episode end to end; 30s/click (~66 clicks) is still
+                          # fine enough to land near a specific moment, just far less tedious
 scrub_mode = False
 
 
@@ -690,10 +692,18 @@ start_control_server()
 # Matt, 2026-10-24: "this is a pocket protest should resume playback
 # when launched" — this fires on every app start, which (same as every
 # app on this device) means every System Selector switch into this app,
-# not just a cold boot. resume_on_launch() only actually resumes if the
-# last episode played still has a live mid-episode resume point; falls
-# through to the normal treetop boot otherwise.
-if session.resume_on_launch():
+# not just a cold boot. Extended 2026-10-31 into a full "radio" rule
+# ("resume whatever was last playing. if nothing was playing, resume
+# something from the recently played list... when you choose something,
+# something starts playing from that app"): resume_on_launch() only
+# actually resumes if the last episode played still has a live
+# mid-episode resume point (tier 1 — "was last playing"); if not (never
+# played, or the last thing finished and had its resume point already
+# cleared), play_most_recently_played() falls back to the top of
+# Recently Played instead (tier 2), itself resuming from 0:00 if that
+# episode has no live resume point of its own either. Only truly falls
+# through to a blank treetop boot if there's no play history at all.
+if session.resume_on_launch() or session.play_most_recently_played():
     log_event("play", episode=session.playing_ep["title"], era=session.playing_ep["era"])
     ensure_progress_timer_running()
 render_screen()
