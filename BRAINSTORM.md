@@ -15,6 +15,15 @@ Ideas raised 2026-10-01 that Matt chose not to add to `BACKLOG.md` yet. These ar
 ## Setup and security
 - **Admin password change from the UI** — plus the already-open question of auth for the control APIs
 
+## Left of the Dial
+- **Record a live show to the device** *(Matt, 2026-11-01: "what if you could press and hold on browse in the LotD app and record the show to the pi?")*. Explicitly flagged by Matt as a bigger build, not a quick add — real sub-pieces, probably worth phasing:
+  - **Capture**: `mpg123` decodes and plays in one step, it doesn't cleanly tee a copy while playing — likely a second, independent process hitting the same station URL purely to save the raw stream to disk, alongside (not replacing) the normal playback path. Keeps the original compressed format, doesn't touch existing playback code.
+  - **Gesture**: hold Browse to start — that long-press is currently unused in this app (only Back has one, to System Selector). Needs an explicit stop condition decided (hold again? auto-stop leaving Now Playing or switching stations?).
+  - **Storage**: ties directly into the already-open storage-budget/low-space-warning gap (see Reliability and survival in `BACKLOG.md`) — an indefinite live stream recording makes that urgent rather than theoretical. Shouldn't ship without at least a duration cap or a space check.
+  - **File/list management**: recordings need their own manifest (new JSON file, same pattern as every other piece of persisted state in this project) and their own list screen with date/time visible per row, plus a storage bucket of their own (ties into the existing `/storage` view).
+  - **Recording-in-progress indicator**: a red dot near the Live pill — small, consistent with the project's existing visual-cue conventions (gold dot/sliver elsewhere).
+  - **Screenshot timeline (v2, not v1)**: Matt's idea of periodically snapshotting device state during a recording so waking the screen later during playback shows something contextual instead of blank/current info. Genuinely novel and doable — frames are small (~10KB each; even one every 30s across a 2hr show is only ~2-3MB) and the exact machinery already exists via `mirror.png`'s write path — but it's a second feature (a scrubbable visual history synced to audio), not a detail of the first. Worth building record → save → list → play as v1 first, this as a clearly separate phase after.
+
 ## Dev workflow and apps
 - **Deploy script** — warns before restarting a playing app (every deploy so far has been a manual `scp`)
 - **Local Files app** — play anything downloaded or copied onto the device; the natural destination for the download-to-device feature
