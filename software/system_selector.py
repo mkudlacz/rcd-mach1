@@ -94,8 +94,8 @@ font_row_sel = inter(22, weight=700)
 MENU = [
     ("Left of the Dial", "app", "station_browser"),
     ("Chicago Tape Guy", "app", "ia_favorites"),
-    ("This Is a Pocket Protest", "app", "pocket_protest"),
     ("Live from the Archive", "app", "live_from_the_archive"),
+    ("This Is a Pocket Protest", "app", "pocket_protest"),
 ]
 
 # Settings — reached via the gear in the top-right of the root screen
