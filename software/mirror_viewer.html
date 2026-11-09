@@ -126,6 +126,7 @@
       <button data-start="station_browser">▶ Left of the Dial</button>
       <button data-start="ia_favorites">▶ Chicago Tape Guy</button>
       <button data-start="pocket_protest">▶ This Is a Pocket Protest</button>
+      <button data-start="live_from_the_archive">▶ Live from the Archive</button>
       <button data-start="system_selector">▶ System Selector</button>
     </div>
     <div id="podcastFeed">
@@ -240,7 +241,7 @@ const runningLabel = document.getElementById('runningLabel');
 const logBox = document.getElementById('logBox');
 const startButtons = document.querySelectorAll('[data-start]');
 const stopAppBtn = document.getElementById('stopAppBtn');
-const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'Chicago Tape Guy', pocket_protest: 'This Is a Pocket Protest', system_selector: 'System Selector', wifi_setup: 'WiFi Setup' };
+const APP_LABELS = { station_browser: 'Left of the Dial', ia_favorites: 'Chicago Tape Guy', pocket_protest: 'This Is a Pocket Protest', live_from_the_archive: 'Live from the Archive', system_selector: 'System Selector', wifi_setup: 'WiFi Setup' };
 
 let powerPending = null; // 'restart' | 'shutdown' while one is in flight
 
@@ -412,7 +413,7 @@ pollPodcastFeed();
 
 // Storage — read-only breakdown from launcher_server.py's /storage (same
 // port as the launcher). Server caches for 30s, so polling gently is fine.
-const STORAGE_COLORS = { station_browser: '#c9a227', ia_favorites: '#3aa6a0', pocket_protest: '#d67a28', tools: '#8a8a8a', system: '#555' };
+const STORAGE_COLORS = { station_browser: '#c9a227', ia_favorites: '#3aa6a0', pocket_protest: '#d67a28', live_from_the_archive: '#8a4fd6', tools: '#8a8a8a', system: '#555' };
 const storageSummary = document.getElementById('storageSummary');
 const storageBar = document.getElementById('storageBar');
 const storageLegend = document.getElementById('storageLegend');

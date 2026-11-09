@@ -34,6 +34,7 @@ APPS = {
     "station_browser": os.path.join(HOME, "station_browser.py"),
     "ia_favorites": os.path.join(HOME, "ia_favorites.py"),
     "pocket_protest": os.path.join(HOME, "pocket_protest.py"),
+    "live_from_the_archive": os.path.join(HOME, "live_from_the_archive.py"),
     "system_selector": os.path.join(HOME, "system_selector.py"),
     "wifi_setup": os.path.join(HOME, "wifi_setup.py"),
 }
@@ -253,6 +254,7 @@ STORAGE_BUCKETS = [
         "ia_*", "chibar-venues.json", "venue-overrides.json", "chicago-history.json"]),
     ("station_browser", "Left of the Dial", [
         "station_browser*", "stations*.json", "station_geo_cache.json", "favorites.json"]),
+    ("live_from_the_archive", "Live from the Archive", ["live_from_the_archive*"]),
 ]
 STORAGE_OTHER = ("tools", "Device tools & drivers")
 STORAGE_CACHE_SECONDS = 30
