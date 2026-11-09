@@ -87,6 +87,12 @@
   #stopAppBtn { background: #3a1414; color: #e88; border: 1px solid #833; width: 100%;
                 margin-top: 8px; min-height: 44px; }
   #stopAppBtn:disabled { opacity: 0.35; cursor: default; }
+  #podcastFeed { display: flex; align-items: center; justify-content: center; gap: 8px;
+                 margin-top: 10px; font-size: 12px; color: #aaa; }
+  #podcastFeed button { font-size: 12px; padding: 5px 10px; min-height: 30px; }
+  #podcastFeed button:disabled { opacity: 0.35; cursor: default; }
+  #podcastDot { width: 8px; height: 8px; border-radius: 50%; background: #555; flex: none; }
+  #podcastDot.on { background: #2ecc71; }
   .power-row { margin-top: 12px; }
   .power-row button { min-height: 44px; flex: 1 1 0; }
   #restartBtn { background: #3a2e12; color: #e8c466; border: 1px solid #876a22; }
@@ -121,6 +127,12 @@
       <button data-start="ia_favorites">▶ Chicago Tape Guy</button>
       <button data-start="pocket_protest">▶ This Is a Pocket Protest</button>
       <button data-start="system_selector">▶ System Selector</button>
+    </div>
+    <div id="podcastFeed">
+      <span id="podcastDot"></span>
+      <span id="podcastFeedLabel">podcast feed: checking…</span>
+      <button id="podcastToggleBtn" disabled>Stop</button>
+      <button id="podcastRestartBtn" disabled>Restart</button>
     </div>
     <button id="stopAppBtn" disabled>⏹ Stop</button>
     <div id="runningPanel" hidden>
@@ -357,6 +369,46 @@ powerButtons.forEach(b => b.addEventListener('click', () => powerAction(b.datase
 setInterval(pollLauncherStatus, 3000);
 setInterval(() => { if (!runningPanel.hidden) pollLogs(); }, 2000);
 pollLauncherStatus();
+
+// Podcast feed toggle (2026-11-04) — mach1-podcast-feed.service runs
+// independently of the five apps above (default on at boot), so this is
+// a separate on/off+restart control, not another entry in startButtons.
+const podcastDot = document.getElementById('podcastDot');
+const podcastFeedLabel = document.getElementById('podcastFeedLabel');
+const podcastToggleBtn = document.getElementById('podcastToggleBtn');
+const podcastRestartBtn = document.getElementById('podcastRestartBtn');
+
+async function pollPodcastFeed() {
+  try {
+    const res = await fetch(`http://${launcherHost()}/podcast/status`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    podcastDot.classList.toggle('on', data.active);
+    podcastFeedLabel.textContent = `podcast feed: ${data.active ? 'running' : 'stopped'}`;
+    podcastToggleBtn.textContent = data.active ? 'Stop' : 'Start';
+    podcastToggleBtn.disabled = false;
+    podcastRestartBtn.disabled = !data.active;
+  } catch (e) {
+    podcastDot.classList.remove('on');
+    podcastFeedLabel.textContent = 'podcast feed: unreachable';
+    podcastToggleBtn.disabled = true;
+    podcastRestartBtn.disabled = true;
+  }
+}
+
+async function podcastAction(verb) {
+  podcastFeedLabel.textContent = verb === 'start' ? 'starting…' : verb === 'stop' ? 'stopping…' : 'restarting…';
+  try {
+    await fetch(`http://${launcherHost()}/podcast/${verb}`, { method: 'POST' });
+  } catch (e) { /* poll will show the real state either way */ }
+  setTimeout(pollPodcastFeed, 500);
+}
+
+podcastToggleBtn.addEventListener('click', () => podcastAction(podcastToggleBtn.textContent === 'Start' ? 'start' : 'stop'));
+podcastRestartBtn.addEventListener('click', () => podcastAction('restart'));
+
+setInterval(pollPodcastFeed, 5000);
+pollPodcastFeed();
 
 // Storage — read-only breakdown from launcher_server.py's /storage (same
 // port as the launcher). Server caches for 30s, so polling gently is fine.

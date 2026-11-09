@@ -176,6 +176,35 @@ def stop_current():
 POWER_COMMANDS = {"restart": "reboot", "shutdown": "poweroff"}
 SYSTEMCTL = "/usr/bin/systemctl"
 
+# Podcast feed toggle (2026-11-04) — mach1-podcast-feed.service runs
+# independently of this launcher (see podcast_feed_server.py) and is
+# default-on-at-boot, unlike the five apps above which this launcher
+# itself spawns. Unlike /restart and /shutdown, start/stop/restart here
+# need no admin password: a narrowly-scoped sudoers NOPASSWD rule
+# (/etc/sudoers.d/mach1-podcast-feed) allows exactly these three
+# `systemctl <verb> mach1-podcast-feed.service` invocations and nothing
+# broader, since toggling a side RSS feed is low-stakes compared to
+# rebooting/powering off the whole device. is-active needs no privilege
+# at all for a system unit.
+PODCAST_SERVICE = "mach1-podcast-feed.service"
+
+
+def podcast_feed_active():
+    try:
+        r = subprocess.run(["systemctl", "is-active", PODCAST_SERVICE],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() == "active"
+    except Exception:
+        return False
+
+
+def podcast_feed_action(verb):
+    try:
+        subprocess.run(["sudo", "-n", SYSTEMCTL, verb, PODCAST_SERVICE],
+                       capture_output=True, text=True, timeout=15)
+    except Exception:
+        pass
+
 
 def sudo_password_ok(password):
     try:
@@ -318,6 +347,8 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/logs":
             name = running_app_name()
             self._send_json(200, {"running": name, "lines": tail_log(name) if name else []})
+        elif self.path == "/podcast/status":
+            self._send_json(200, {"active": podcast_feed_active()})
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -347,7 +378,11 @@ class LauncherHandler(http.server.BaseHTTPRequestHandler):
             threading.Thread(target=lambda: (time.sleep(0.5), power_action(kind, password)),
                              daemon=True).start()
             return
-        if self.path == "/stop":
+        if self.path in ("/podcast/start", "/podcast/stop", "/podcast/restart"):
+            verb = self.path.rsplit("/", 1)[1]
+            podcast_feed_action(verb)
+            self._send_json(200, {"active": podcast_feed_active()})
+        elif self.path == "/stop":
             stop_current()
             self._send_json(200, {"running": running_app_name()})
         elif self.path.startswith("/start/"):

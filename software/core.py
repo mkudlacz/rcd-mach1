@@ -47,7 +47,7 @@ LAST_PLAYING_PATH = os.environ.get("POCKET_PROTEST_LAST_PLAYING", os.path.join(A
 RECENTLY_PLAYED_PATH = os.environ.get("POCKET_PROTEST_RECENTLY_PLAYED", os.path.join(APP_DIR, "pocket_protest_recently_played.json"))
 
 ERA_ORDER = ["The 1st Part", "This is a Pocket Protest", "Emergency Podcast Networx",
-             "Pimps of Podcast Vol. 1", "Pimps of Podcast Vol. 1.5"]
+             "Pimps of Podcast"]
 
 # Navigation, second pass, per Matt 2026-09-20: dropped the "By X" prefix
 # convention (matches ia_favorites.py, which never had one). Root Browse is
