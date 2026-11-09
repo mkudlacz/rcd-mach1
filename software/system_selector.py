@@ -95,6 +95,7 @@ MENU = [
     ("Left of the Dial", "app", "station_browser"),
     ("Chicago Tape Guy", "app", "ia_favorites"),
     ("This Is a Pocket Protest", "app", "pocket_protest"),
+    ("Live from the Archive", "app", "live_from_the_archive"),
 ]
 
 # Settings — reached via the gear in the top-right of the root screen
