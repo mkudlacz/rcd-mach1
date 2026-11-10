@@ -167,17 +167,6 @@ def draw_volume_overlay(vol, muted=False):
     return canvas
 
 
-def flash_overlay(canvas, alpha):
-    """Blends canvas toward white at a given alpha — the pixel op behind
-    pocket_protest.py's screen-flash button feedback (Matt, 2026-11-09:
-    "a screen flash (accessibility style)... subtle"). Lives here, not
-    in pocket_protest.py, for the same reason every other pixel
-    operation does — this file owns all screen drawing; that one only
-    wires hardware input/output around it."""
-    white = Image.new("RGB", canvas.size, (255, 255, 255))
-    return Image.blend(canvas, white, alpha)
-
-
 # ---- scroll/ticker animation state — ported from ia_favorites.py's
 # draw_marquee_line/draw_context_row (proven live, Matt 2026-09-13: "long
 # lines scroll instead of shrinking", "soothing... like a screensaver" for

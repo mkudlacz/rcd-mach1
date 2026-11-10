@@ -579,47 +579,6 @@ SCRUB_SEEK_SECONDS = 30  # Matt, 2026-10-31: 10s/click took ~200 clicks to cross
                           # fine enough to land near a specific moment, just far less tedious
 scrub_mode = False
 
-# Button-press screen flash (Matt, 2026-11-09: "some visual feedback to
-# show that button has been depressed? slight difference click vs long
-# press... a screen flash (accessibility style)... subtle. maybe the
-# hold is a double flash." Prototyped on Browse only, per Matt — "let's
-# just try it in TIAPP" — not yet on Volume/Back or the other apps.
-FLASH_PULSE_SECONDS = 0.07   # how long one pulse stays visible — quick, not a wait-it-out blink
-FLASH_GAP_SECONDS = 0.09     # pause between the two pulses of a hold's double-flash
-FLASH_ALPHA = 0.18           # subtle brightening, not a hard white blast
-
-
-def _current_canvas():
-    """Whatever render_screen() would currently draw, without pushing it
-    — flash_screen() blends on top of the REAL on-screen content so the
-    flash reads as "this screen just blinked," not as a wrong-content
-    flicker."""
-    if session.screen == core.SCREEN_PLAYING:
-        return render.draw_now_playing(session, scrub_mode=scrub_mode)
-    return render.draw_list(session)
-
-
-def flash_screen(pulses=1):
-    """One pulse for a click, two (with a short gap) for a hold.
-    Deliberately does NOT restore the real screen itself afterward —
-    every caller already redraws (render_screen() or on_browse_pressed())
-    right after this returns, so reverting here first would just be a
-    wasted extra frame between the flash and the real post-action
-    redraw. Runs synchronously on the calling button-handler thread;
-    gpiozero already serializes button callbacks one at a time, and each
-    pulse is short enough this doesn't make the gesture feel laggy."""
-    if shutting_down or overlay_active:
-        return
-    flash = render.flash_overlay(_current_canvas(), FLASH_ALPHA)
-    for i in range(pulses):
-        if i > 0:
-            time.sleep(FLASH_GAP_SECONDS)
-            if shutting_down or overlay_active:
-                return
-        with display_lock:
-            show(flash)
-        time.sleep(FLASH_PULSE_SECONDS)
-
 
 def _on_rotate(delta):
     if scrub_mode and session.screen == core.SCREEN_PLAYING:
@@ -656,7 +615,6 @@ def _on_browse_held():
         return
     if session.screen != core.SCREEN_PLAYING:
         return  # scrubbing only makes sense while something's actually playing
-    flash_screen(pulses=2)
     scrub_mode = not scrub_mode
     log_event("scrub_mode", active=scrub_mode)
     render_screen()
@@ -670,7 +628,6 @@ def _on_browse_released():
         wake_backlight()
         return
     if not was_held:
-        flash_screen(pulses=1)
         on_browse_pressed()
 
 
