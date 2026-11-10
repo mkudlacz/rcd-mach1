@@ -720,28 +720,34 @@ def draw_progress_bar(draw, box_top, box_h, frac, remaining_label, paused=False)
 
 # Reel-to-reel transport (adapted from Chicago Tape Guy's cassette reels,
 # 2026-11-09 — Matt: "adapt the background tape spools to a large reel to
-# reel design, adjust size of the tapehead and speed as needed"). Same
-# area-conserving physics (tape migrates from a left supply reel to a
-# right take-up reel as the show plays, angular velocity inversely
-# proportional to each reel's current radius) and the same "outer disc
-# static, inner hub+spokes slowly rotate" sprocket illusion — just a much
-# bigger outer radius (TRR_MAX_R, a real open reel is most of the visible
-# transport, not a small cassette hub), a smaller hub relative to that
-# bigger scale (TRR_HUB_R — real 7"/10.5" reels have a small center hub
-# against a much larger tape pack), 6 spokes instead of cassette's 3
-# teeth (reads as a reel's flange holes rather than a cassette gear), and
-# a slower baseline speed (TRR_SPIN_DEG_PER_SEC, lower than the cassette's
-# TAPE_SPIN_DEG_PER_SEC=6) — a large reel turning at the same angular rate
-# as a tiny cassette hub would look wrong; the physics already makes a
-# bigger full reel spin slower for the same linear tape speed, this
-# lowers the empty-reel baseline on top of that so it reads as a more
-# deliberate, heavier transport throughout, not just at the full end.
-TRR_HUB_R = 12
-TRR_MAX_R = 58
-TRR_SPINDLE_R = 7
-TRR_SPOKE_COUNT = 6
-TRR_SPOKE_LEN = 8
-TRR_SPOKE_WIDTH = 3
+# reel design"; revised same day against a real reference photo of a
+# Philips deck — Matt: "shouldn't the background reel to reel be more
+# modeled like this? equal sized reel with the inner rings distributing"
+# — a cassette's two spools visibly change OUTER size as tape migrates
+# between them because they're sealed inside a small shell; an open
+# reel's two FLANGES are a fixed, identical size on both sides always —
+# what actually changes is how much of each flange's radius the wound
+# TAPE PACK fills, with the reel's own hub (on a real deck, a 3-blade
+# trilobal spoke casting, per the reference) staying visible in the
+# center throughout, never covered by tape.
+#
+# So, three concentric pieces per reel, outer to inner: a fixed-radius
+# flange (TRR_FLANGE_R, identical both sides, never animates size) →  a
+# tape-pack ring whose OUTER radius is the one still doing the old area-
+# conserving math (tape migrates from the left reel to the right one as
+# the show plays, same formula as before, just renamed/recentered under
+# the fixed flange rather than being the whole visible reel) → a fixed-
+# radius hub with 3 rotating blades, same angular-velocity-inversely-
+# proportional-to-current-radius physics as before (computed off the
+# tape pack's current radius, the only radius that's actually turning at
+# a different rate moment to moment — the flange and the wound tape spin
+# at that same single rate too, but a circle looks identical whether or
+# not it's rotating, so only the blades need to actually animate).
+TRR_FLANGE_R = 58
+TRR_HUB_R = 22
+TRR_CENTER_R = 3
+TRR_SPOKE_COUNT = 3       # matches a real reel's 3-blade hub, not cassette's gear-tooth sprocket
+TRR_BLADE_DEG = 80        # each blade's angular width — gaps between them show the hub background
 TRR_SPIN_DEG_PER_SEC = 4
 TRR_SPIN_MAX_DT = 2.0
 
@@ -751,14 +757,15 @@ _reel_last_tick = None
 
 
 def _reel_angular_velocity(side_frac):
-    r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_MAX_R ** 2 - TRR_HUB_R ** 2))
-    return TRR_SPIN_DEG_PER_SEC * TRR_HUB_R / r
+    tape_r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_FLANGE_R ** 2 - TRR_HUB_R ** 2))
+    return TRR_SPIN_DEG_PER_SEC * TRR_HUB_R / tape_r
 
 
 def draw_reel_to_reel(draw, cx_left, cx_right, cy, frac, paused=False):
-    outer_color = dim(DIM, 0.20)
-    hub_color = dim(DIM, 0.30)
-    spindle_color = dim(WHITE, 0.08)
+    flange_color = dim(DIM, 0.14)
+    tape_color = dim(DIM, 0.30)
+    hub_color = dim(DIM, 0.22)
+    blade_color = dim(WHITE, 0.10)
 
     global _reel_angle_left, _reel_angle_right, _reel_last_tick
     now = time.time()
@@ -769,15 +776,15 @@ def draw_reel_to_reel(draw, cx_left, cx_right, cy, frac, paused=False):
     _reel_last_tick = now
 
     for cx, side_frac, spin_angle in ((cx_left, 1 - frac, _reel_angle_left), (cx_right, frac, _reel_angle_right)):
-        r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_MAX_R ** 2 - TRR_HUB_R ** 2))
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=outer_color)
+        tape_r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_FLANGE_R ** 2 - TRR_HUB_R ** 2))
+        draw.ellipse([cx - TRR_FLANGE_R, cy - TRR_FLANGE_R, cx + TRR_FLANGE_R, cy + TRR_FLANGE_R], fill=flange_color)
+        draw.ellipse([cx - tape_r, cy - tape_r, cx + tape_r, cy + tape_r], fill=tape_color)
         draw.ellipse([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R], fill=hub_color)
-        draw.ellipse([cx - TRR_SPINDLE_R, cy - TRR_SPINDLE_R, cx + TRR_SPINDLE_R, cy + TRR_SPINDLE_R], fill=spindle_color)
         for i in range(TRR_SPOKE_COUNT):
-            a = math.radians(spin_angle + i * (360 / TRR_SPOKE_COUNT))
-            x0, y0 = cx + TRR_SPINDLE_R * math.cos(a), cy + TRR_SPINDLE_R * math.sin(a)
-            x1, y1 = cx + (TRR_SPINDLE_R + TRR_SPOKE_LEN) * math.cos(a), cy + (TRR_SPINDLE_R + TRR_SPOKE_LEN) * math.sin(a)
-            draw.line([(x0, y0), (x1, y1)], fill=spindle_color, width=TRR_SPOKE_WIDTH)
+            start = spin_angle + i * (360 / TRR_SPOKE_COUNT)
+            draw.pieslice([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R],
+                          start, start + TRR_BLADE_DEG, fill=blade_color)
+        draw.ellipse([cx - TRR_CENTER_R, cy - TRR_CENTER_R, cx + TRR_CENTER_R, cy + TRR_CENTER_R], fill=blade_color)
 
 
 def draw_frame_border(draw):
