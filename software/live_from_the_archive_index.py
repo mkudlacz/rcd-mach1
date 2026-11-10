@@ -32,18 +32,34 @@ import urllib.request
 
 INDEX_CACHE_FILE = os.path.expanduser("~/live_from_the_archive_index_cache.json")
 
-# Seed roster, locked in during scoping (2026-11-09) — see this file's own
-# docstring for how it was derived. Comedy-music (not pure standup) kept
-# per Matt's explicit call: "keep reggie watts and any other comedy-music
-# like tenacious d etc." Weird Al / Flight of the Conchords / The Lonely
+# Seed roster, revised 2026-11-09 after Matt's review of the Keep/Cut/Add
+# page (`live_from_the_archive_review.html`) — real exact-match + real-date
+# verified counts, not raw search-hit counts (see this file's own docstring
+# for why that distinction matters — it's the whole reason the original
+# 24-artist list needed fixing). 11 of the original roster kept, The
+# Beatles cut (only 1 real show), 26 new artists added from a full sweep
+# of Matt's Pocket Protest tracklists + his entire Apple Music library
+# (978 candidate names checked, not just a first-pass top-150 cut).
+# Wire/Talking Heads/The Fall/Television/Luna/James Brown/Nico/R.E.M./
+# Nirvana/Weezer/Love dropped entirely — zero genuine shows, their whole
+# apparent presence was tribute acts and name-overlap noise (see BACKLOG.md
+# for the full story). Comedy-music (not pure standup) kept per Matt's
+# explicit call: "keep reggie watts and any other comedy-music like
+# tenacious d etc." Weird Al / Flight of the Conchords / The Lonely
 # Island / Bad Lip Reading were checked and have zero etree presence —
-# not included, not an oversight.
+# not included, not an oversight. Grateful Dead is ~9,983 shows alone,
+# about 6x the rest of the roster combined — a deliberate inclusion
+# Matt made with that scale called out explicitly beforehand, not a
+# surprise.
 SEED_ARTISTS = [
-    "Mogwai", "Built to Spill", "Mudhoney", "Spoon", "Wire", "Calexico",
-    "Minutemen", "Mission of Burma", "The Jam", "Talking Heads", "Fugazi",
-    "The Fall", "The Walkmen", "Television", "Luna", "James Brown", "Nico",
-    "R.E.M.", "Nirvana", "The Beatles", "Weezer", "Love", "Reggie Watts",
-    "Tenacious D",
+    "Mogwai", "Built to Spill", "Mudhoney", "Spoon", "Calexico", "Minutemen",
+    "Mission of Burma", "Fugazi", "The Walkmen", "Reggie Watts", "Tenacious D",
+    "Grateful Dead", "Ween", "My Morning Jacket", "Camper Van Beethoven",
+    "Meat Puppets", "Low", "Elliott Smith", "The National", "Death Cab for Cutie",
+    "Andrew Bird", "The Decemberists", "fIREHOSE", "Pinback", "The Black Angels",
+    "Sharon Van Etten", "Black Mountain", "Thinking Fellers Union Local 282",
+    "Real Estate", "Rogue Wave", "The Sweetback Sisters", "Two Gallants",
+    "Liars", "Mike Watt", "Gomez", "Butthole Surfers", "John Vanderslice",
 ]
 
 FIELDS = ["identifier", "title", "creator", "date", "coverage", "venue", "downloads", "addeddate"]
@@ -92,6 +108,16 @@ def _creator_matches(doc, seed_artist):
     return any((c or "").strip().lower() == seed_norm for c in candidates)
 
 
+# Per-artist popularity cap — Matt, 2026-11-09, right after seeing Grateful
+# Dead's real count (9,981 shows, ~6x the rest of the 37-artist roster
+# combined): "just give me the top 10% of the dead, by popularity, across
+# their career." A plain global sort-by-downloads-then-slice, deliberately
+# NOT stratified by era/year first — "across their career" means the cut
+# is made over the whole catalog at once, not a fixed quota per year that
+# would force in weak shows from a thin year just to hit a per-year count.
+POPULARITY_CAP = {"Grateful Dead": 10}  # artist -> keep only the top N percent by downloads
+
+
 def fetch_index():
     docs = []
     print(f"Building index for {len(SEED_ARTISTS)} seed artists...")
@@ -116,8 +142,16 @@ def fetch_index():
         rejected = len(etree_docs_raw) - len(etree_docs)
         aj_ids = {d["identifier"] for d in aj_docs}
         new_docs = [d for d in etree_docs if d["identifier"] not in aj_ids]
+        cap_note = ""
+        if artist in POPULARITY_CAP:
+            pct = POPULARITY_CAP[artist]
+            new_docs.sort(key=lambda d: d.get("downloads") or 0, reverse=True)
+            keep_n = max(1, len(new_docs) * pct // 100)
+            dropped = len(new_docs) - keep_n
+            new_docs = new_docs[:keep_n]
+            cap_note = f", capped to top {pct}% by downloads ({dropped} dropped)"
         print(f"  {artist}: {len(etree_docs_raw)} raw hits, {rejected} rejected as wrong-artist, "
-              f"{len(etree_docs)} real, {len(aj_ids)} already in Chicago Tape Guy, {len(new_docs)} new")
+              f"{len(etree_docs)} real, {len(aj_ids)} already in Chicago Tape Guy, {len(new_docs)} new{cap_note}")
         docs.extend(new_docs)
 
     # de-dupe across artists in case of an identical identifier surfacing
