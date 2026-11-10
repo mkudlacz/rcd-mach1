@@ -1236,7 +1236,12 @@ def draw_tracks_view():
             _row_bottom[key] = _y + line_height(font)
             _y += line_height(font) + gap
         reel_cy = (_row_bottom["artist"] + _row_top["title"]) / 2 + 12
-        reel_half_span = 82
+        # 82 -> 65, Matt 2026-11-09 against the Philips reference photo:
+        # "bring them closer to each other. not as close as the image but
+        # definitely within that range" — a real deck's two reels sit
+        # close enough their flanges nearly touch; 65 leaves a 14px gap
+        # (flange radius 58 each) rather than that photo's near-zero one.
+        reel_half_span = 65
         reel_cx_left = SCREEN_W / 2 - reel_half_span
         reel_cx_right = SCREEN_W / 2 + reel_half_span
         reel_frac = idx / len(current_tracks)
