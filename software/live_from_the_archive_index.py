@@ -32,25 +32,24 @@ import urllib.request
 
 INDEX_CACHE_FILE = os.path.expanduser("~/live_from_the_archive_index_cache.json")
 
-# Seed roster, revised 2026-11-09 after Matt's review of the Keep/Cut/Add
-# page (`live_from_the_archive_review.html`) — real exact-match + real-date
-# verified counts, not raw search-hit counts (see this file's own docstring
-# for why that distinction matters — it's the whole reason the original
-# 24-artist list needed fixing). 11 of the original roster kept, The
-# Beatles cut (only 1 real show), 26 new artists added from a full sweep
-# of Matt's Pocket Protest tracklists + his entire Apple Music library
-# (978 candidate names checked, not just a first-pass top-150 cut).
-# Wire/Talking Heads/The Fall/Television/Luna/James Brown/Nico/R.E.M./
-# Nirvana/Weezer/Love dropped entirely — zero genuine shows, their whole
-# apparent presence was tribute acts and name-overlap noise (see BACKLOG.md
-# for the full story). Comedy-music (not pure standup) kept per Matt's
-# explicit call: "keep reggie watts and any other comedy-music like
-# tenacious d etc." Weird Al / Flight of the Conchords / The Lonely
-# Island / Bad Lip Reading were checked and have zero etree presence —
-# not included, not an oversight. Grateful Dead is ~9,983 shows alone,
-# about 6x the rest of the roster combined — a deliberate inclusion
-# Matt made with that scale called out explicitly beforehand, not a
-# surprise.
+# Seed roster, round 3 (2026-11-11) — Matt's review of a second
+# Keep/Cut/Add pass, same page, after a wider sweep of Pocket Protest
+# tracklist names not yet tried plus Apple Music ranks 500-2000. No cuts
+# this round (all 37 from round 2 kept); 28 new artists added.
+#
+# One correction made before locking this in, not after: Matt chose to
+# add "The Mountain Goats" despite the round-2 review flagging its
+# 1-real-show count as a likely uncaught stylization gap rather than
+# genuine scarcity. Checked real variants before trusting that count —
+# "The Mountain Goats" (1 real show) is NOT the stylization IA actually
+# uses; "Mountain Goats" (no "The") is, at 520 real shows. Used the
+# correct one. Same diligence applied to "Man or Astroman?" (21 shows,
+# already the right spelling — checked "Man or Astro-Man?" and other
+# hyphenated/case variants, all genuinely zero, no better variant
+# exists). This is the same class of bug the original 24-artist-roster
+# fix was about: a raw hit count (or even an exact-match count under the
+# WRONG spelling) is not evidence on its own — always sample-check
+# before trusting a number attached to a real person's expectations.
 SEED_ARTISTS = [
     "Mogwai", "Built to Spill", "Mudhoney", "Spoon", "Calexico", "Minutemen",
     "Mission of Burma", "Fugazi", "The Walkmen", "Reggie Watts", "Tenacious D",
@@ -60,6 +59,13 @@ SEED_ARTISTS = [
     "Sharon Van Etten", "Black Mountain", "Thinking Fellers Union Local 282",
     "Real Estate", "Rogue Wave", "The Sweetback Sisters", "Two Gallants",
     "Liars", "Mike Watt", "Gomez", "Butthole Surfers", "John Vanderslice",
+    "Los Lobos", "Cowboy Junkies", "Tortoise", "Mekons", "Warren Zevon",
+    "Animal Collective", "Sigur Rós", "Belle & Sebastian", "Alabama Shakes",
+    "The Ditty Bops", "Fruit Bats", "Glen Hansard", "The Frames",
+    "Olivia Tremor Control", "MJ Lenderman", "matt pond PA", "The Dirtbombs",
+    "Man or Astroman?", "Jack Logan", "Bill Evans", "The Microphones",
+    "The Long Winters", "The Secret Machines", "Beirut", "The Anniversary",
+    "Air", "Mountain Goats", "American Music Club",
 ]
 
 FIELDS = ["identifier", "title", "creator", "date", "coverage", "venue", "downloads", "addeddate"]
