@@ -381,6 +381,48 @@ def shows_for_location_value(location):
     return sorted((d for d in all_shows if d.get("coverage") == location), key=lambda d: d.get("date") or "")
 
 
+# "My Eras" — a fourth Discover axis, Matt 2026-11-11: real shows from the
+# roster filtered to both a date range AND a set of places he was actually
+# living at the time, built from his own life timeline (lfta_matt_eras.json,
+# committed separately — he verified the real match logic and counts
+# against the live index before handing this off). Date range is inclusive
+# on both ends; `end: null` means open-ended (his current era). Location
+# match is a case-insensitive substring check against the show's own
+# `coverage` field, `location_exclude` checked first (guards a real false
+# positive: "Saint Louis Park" matching the "saint louis" substring meant
+# for St. Louis, MO). Values are returned in the file's own chronological
+# order, not alphabetized — this is a life story, not a pick-list.
+ERAS_PATH = os.path.join(_SOFTWARE_DIR, "lfta_matt_eras.json")
+with open(ERAS_PATH) as f:
+    MATT_ERAS = json.load(f)
+
+
+def _era_show_matches(show, era):
+    date_key = (show.get("date") or "")[:10]
+    if not date_key or date_key < era["start"]:
+        return False
+    if era.get("end") and date_key > era["end"]:
+        return False
+    coverage = (show.get("coverage") or "").lower()
+    if not coverage:
+        return False
+    if any(ex in coverage for ex in era.get("location_exclude", [])):
+        return False
+    return any(loc in coverage for loc in era["locations"])
+
+
+def by_era_values():
+    return [e["era"] for e in MATT_ERAS]
+
+
+def shows_for_era_value(era_name):
+    era = next((e for e in MATT_ERAS if e["era"] == era_name), None)
+    if era is None:
+        return []
+    all_shows = [d for shows in artists.values() for d in shows]
+    return sorted((d for d in all_shows if _era_show_matches(d, era)), key=lambda d: d.get("date") or "")
+
+
 FLAT_LISTS = {
     "starred": ("Favorites", starred_shows),
     "today": ("Today in the Archive", today_in_archive_shows),
@@ -391,6 +433,7 @@ FLAT_LISTS = {
     "recently_played": ("Recently Played", recently_played_shows),
     "by_year": ("By Year", lambda: shows_for_year_value(active_year_value)),
     "by_location": ("By Location", lambda: shows_for_location_value(active_location_value)),
+    "by_era": ("My Eras", lambda: shows_for_era_value(active_era_value)),
 }
 
 
@@ -400,7 +443,7 @@ def discover_menu_kinds():
         kinds.append("unfinished_favs")
     if today_in_archive_shows():
         kinds.append("today")
-    kinds += ["popular", "new", "by_year", "by_location"]
+    kinds += ["popular", "new", "by_year", "by_location", "by_era"]
     return kinds
 
 
@@ -512,6 +555,7 @@ LEVEL_ARTIST_LETTERS = 6
 LEVEL_NEW_DATES = 7
 LEVEL_BY_YEAR_VALUES = 8      # NEW — the Year picker in front of "by_year"
 LEVEL_BY_LOCATION_VALUES = 9  # NEW — the Location picker in front of "by_location"
+LEVEL_BY_ERA_VALUES = 10      # NEW — the "My Eras" picker in front of "by_era"
 
 FLAT_LIST_PARENT = {
     "starred": LEVEL_TREETOP,
@@ -523,6 +567,7 @@ FLAT_LIST_PARENT = {
     "recently_played": LEVEL_TREETOP,
     "by_year": LEVEL_BY_YEAR_VALUES,
     "by_location": LEVEL_BY_LOCATION_VALUES,
+    "by_era": LEVEL_BY_ERA_VALUES,
 }
 level = LEVEL_TREETOP
 active_flat_list = None
@@ -530,6 +575,7 @@ active_artist_letter = None
 active_new_date = None
 active_year_value = None       # NEW — which year "by_year" is scoped to
 active_location_value = None   # NEW — which coverage string "by_location" is scoped to
+active_era_value = None        # NEW — which era name "by_era" is scoped to
 came_from_flat_list = None
 came_from_shuffle = False
 active_queue = []
@@ -612,6 +658,8 @@ def current_list():
         return by_year_values()
     if level == LEVEL_BY_LOCATION_VALUES:
         return by_location_values()
+    if level == LEVEL_BY_ERA_VALUES:
+        return by_era_values()
     if level == LEVEL_FLAT_LIST:
         if active_flat_list == "new":
             items = new_to_archive_shows_for_date(active_new_date)
@@ -904,6 +952,8 @@ def draw_list():
             title = "BY YEAR"
         elif level == LEVEL_BY_LOCATION_VALUES:
             title = "BY LOCATION"
+        elif level == LEVEL_BY_ERA_VALUES:
+            title = "MY ERAS"
         elif level == LEVEL_FLAT_LIST:
             title = FLAT_LISTS[active_flat_list][0].upper()
         else:
@@ -942,7 +992,7 @@ def draw_list():
                 label = FLAT_LISTS[items[i]][0]
             elif level == LEVEL_NEW_DATES:
                 label = mmddyy(items[i])
-            elif level in (LEVEL_BY_YEAR_VALUES, LEVEL_BY_LOCATION_VALUES):
+            elif level in (LEVEL_BY_YEAR_VALUES, LEVEL_BY_LOCATION_VALUES, LEVEL_BY_ERA_VALUES):
                 label = items[i]
             else:
                 label = items[i]
@@ -1218,6 +1268,8 @@ def draw_tracks_view():
             breadcrumb_segments = [FLAT_LISTS["by_year"][0], active_year_value, f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_flat_list == "by_location":
             breadcrumb_segments = [FLAT_LISTS["by_location"][0], active_location_value, f"{idx + 1} of {len(current_tracks)}"]
+        elif came_from_flat_list == "by_era":
+            breadcrumb_segments = [FLAT_LISTS["by_era"][0], active_era_value, f"{idx + 1} of {len(current_tracks)}"]
         elif came_from_flat_list is not None:
             breadcrumb_segments = [FLAT_LISTS[came_from_flat_list][0], f"{idx + 1} of {len(current_tracks)}"]
         else:
@@ -1486,7 +1538,7 @@ def start_queue(shows, label):
 
 def on_browse_pressed():
     global level, selected_artist, selected_year, active_flat_list, active_artist_letter
-    global active_new_date, active_year_value, active_location_value
+    global active_new_date, active_year_value, active_location_value, active_era_value
     global came_from_flat_list, came_from_shuffle, active_queue, queue_label
     if level == LEVEL_TREETOP:
         choice = treetop_items()[current_index()]
@@ -1522,6 +1574,8 @@ def on_browse_pressed():
             level = LEVEL_BY_YEAR_VALUES
         elif choice == "by_location":
             level = LEVEL_BY_LOCATION_VALUES
+        elif choice == "by_era":
+            level = LEVEL_BY_ERA_VALUES
         else:
             active_flat_list = choice
             level = LEVEL_FLAT_LIST
@@ -1545,6 +1599,13 @@ def on_browse_pressed():
     elif level == LEVEL_BY_LOCATION_VALUES:
         active_location_value = by_location_values()[current_index()]
         active_flat_list = "by_location"
+        level = LEVEL_FLAT_LIST
+        browse_enc.steps = 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_BY_ERA_VALUES:
+        active_era_value = by_era_values()[current_index()]
+        active_flat_list = "by_era"
         level = LEVEL_FLAT_LIST
         browse_enc.steps = 0
         draw_list()
@@ -1633,6 +1694,10 @@ def on_back_pressed():
             level = LEVEL_BY_LOCATION_VALUES
             values = by_location_values()
             browse_enc.steps = values.index(active_location_value) if active_location_value in values else 0
+        elif active_flat_list == "by_era":
+            level = LEVEL_BY_ERA_VALUES
+            values = by_era_values()
+            browse_enc.steps = values.index(active_era_value) if active_era_value in values else 0
         else:
             parent = FLAT_LIST_PARENT[active_flat_list]
             level = parent
@@ -1659,6 +1724,12 @@ def on_back_pressed():
         level = LEVEL_DISCOVER_MENU
         kinds = discover_menu_kinds()
         browse_enc.steps = kinds.index("by_location") if "by_location" in kinds else 0
+        draw_list()
+        arm_idle_revert()
+    elif level == LEVEL_BY_ERA_VALUES:
+        level = LEVEL_DISCOVER_MENU
+        kinds = discover_menu_kinds()
+        browse_enc.steps = kinds.index("by_era") if "by_era" in kinds else 0
         draw_list()
         arm_idle_revert()
     elif level == LEVEL_DISCOVER_MENU:
@@ -1901,7 +1972,7 @@ def current_label():
     if level == LEVEL_NEW_DATES:
         return mmddyy(item)
     if level in (LEVEL_TREETOP, LEVEL_ARTIST_LETTERS, LEVEL_ARTISTS, LEVEL_YEARS,
-                 LEVEL_BY_YEAR_VALUES, LEVEL_BY_LOCATION_VALUES):
+                 LEVEL_BY_YEAR_VALUES, LEVEL_BY_LOCATION_VALUES, LEVEL_BY_ERA_VALUES):
         return item
     return item.get("date", "") or item.get("title", "")
 
@@ -1918,6 +1989,7 @@ def control_state():
         LEVEL_ARTIST_LETTERS: "artist_letters", LEVEL_ARTISTS: "artists",
         LEVEL_YEARS: "years", LEVEL_SHOWS: "shows", LEVEL_NEW_DATES: "new_dates",
         LEVEL_BY_YEAR_VALUES: "by_year_values", LEVEL_BY_LOCATION_VALUES: "by_location_values",
+        LEVEL_BY_ERA_VALUES: "by_era_values",
         LEVEL_FLAT_LIST: "flat_list", LEVEL_TRACKS: "tracks",
     }
     return {
