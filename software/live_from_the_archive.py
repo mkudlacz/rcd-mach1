@@ -430,7 +430,23 @@ for d in docs:
         artist = artist[0]
     artists.setdefault(artist, []).append(d)
 
-ARTIST_NAMES = sorted(artists.keys(), key=str.lower)
+def _sort_title(name):
+    """Library-style sort key (Matt, 2026-11-10/11: "a band name starting
+    with 'The' should be filed under the next word's first letter, not
+    under T... but still *displays* as 'The Walkmen' etc. everywhere" —
+    scoped to this app only, Chicago Tape Guy's own Letter->Artist browse
+    files everything under the literal first letter and stays that way,
+    not touched here). Strips only a leading "The " (case-insensitive) —
+    deliberately not "A"/"An" or anything else not asked for. This is
+    purely a sort/bucket key: ARTIST_NAMES below sorts by it, and
+    artist_letters()/artists_for_letter() bucket by its first character
+    instead of the raw name's — the displayed string is never touched."""
+    if len(name) > 4 and name[:4].lower() == "the ":
+        return name[4:]
+    return name
+
+
+ARTIST_NAMES = sorted(artists.keys(), key=lambda n: _sort_title(n).lower())
 for name in ARTIST_NAMES:
     artists[name].sort(key=lambda d: d.get("date", ""))
 
@@ -447,13 +463,15 @@ print(f"Loaded {len(ARTIST_NAMES)} artists, {len(docs)} shows.")
 
 def artist_letters():
     def letter_of(name):
-        return name[0].upper() if name[0].isalpha() else "#"
+        sort_name = _sort_title(name)
+        return sort_name[0].upper() if sort_name[0].isalpha() else "#"
     return sorted({letter_of(n) for n in ARTIST_NAMES})
 
 
 def artists_for_letter(letter):
     def letter_of(name):
-        return name[0].upper() if name[0].isalpha() else "#"
+        sort_name = _sort_title(name)
+        return sort_name[0].upper() if sort_name[0].isalpha() else "#"
     return [n for n in ARTIST_NAMES if letter_of(n) == letter]
 
 
