@@ -744,47 +744,29 @@ def draw_progress_bar(draw, box_top, box_h, frac, remaining_label, paused=False)
 # at that same single rate too, but a circle looks identical whether or
 # not it's rotating, so only the blades need to actually animate).
 TRR_FLANGE_R = 58
-TRR_HUB_R = 22
-TRR_CENTER_R = 3
-TRR_SPOKE_COUNT = 3       # matches a real reel's 3-blade hub, not cassette's gear-tooth sprocket
-TRR_BLADE_DEG = 80        # each blade's angular width — gaps between them show the hub background
+TRR_HUB_R = 24
 TRR_SPIN_DEG_PER_SEC = 4
 TRR_SPIN_MAX_DT = 2.0
 
-# Flange knockouts (2026-11-09, same day — Matt, from a second reference
-# photo: "bring the exterior side of the reel to the foreground, with
-# the triangular knockouts that reveal the volume of tape on the reel...
-# the reel would be in the darker grey and the tape can remain the
-# lighter of the two, but now more muted as only sparsely visible
-# through the reel"). Reverses the previous layering: the flange is now
-# drawn IN FRONT of the tape pack, solid dark grey, with 3 windows cut
-# into it through which the lighter, now-muted tape color peeks — a real
-# reel's see-through tape-gauge windows, rather than the tape itself
-# being the dominant visible color. Window shape corrected same day,
-# Matt: "not triangular but more of a rhombus? something like that, but
-# the trio aspect is important" — a kite/rhombus (tapered to a point at
-# both the inner and outer radius, bulging wider in between), not a
-# pieslice wedge (pointed only at the center). Each window is masked so
-# it reveals tape color only out to however far the tape pack currently
-# reaches, same paste-with-mask technique as this file's own
-# draw_marquee_line() — the part of a window beyond the tape's current
-# radius shows flange color instead, so a near-empty reel's windows look
-# emptier than a full reel's, not just a fixed decorative cutout.
-TRR_KNOCKOUT_INNER_R = TRR_HUB_R + 4
-TRR_KNOCKOUT_OUTER_R = TRR_FLANGE_R - 6
-TRR_KNOCKOUT_MID_R = (TRR_KNOCKOUT_INNER_R + TRR_KNOCKOUT_OUTER_R) / 2
-TRR_KNOCKOUT_HALF_WIDTH_DEG = 22  # how wide the rhombus bulges at its middle
-
-
-def _rhombus_points(cx, cy, angle_deg):
-    a = math.radians(angle_deg)
-    inner = (cx + TRR_KNOCKOUT_INNER_R * math.cos(a), cy + TRR_KNOCKOUT_INNER_R * math.sin(a))
-    outer = (cx + TRR_KNOCKOUT_OUTER_R * math.cos(a), cy + TRR_KNOCKOUT_OUTER_R * math.sin(a))
-    a1 = math.radians(angle_deg - TRR_KNOCKOUT_HALF_WIDTH_DEG)
-    a2 = math.radians(angle_deg + TRR_KNOCKOUT_HALF_WIDTH_DEG)
-    side1 = (cx + TRR_KNOCKOUT_MID_R * math.cos(a1), cy + TRR_KNOCKOUT_MID_R * math.sin(a1))
-    side2 = (cx + TRR_KNOCKOUT_MID_R * math.cos(a2), cy + TRR_KNOCKOUT_MID_R * math.sin(a2))
-    return [inner, side1, outer, side2]
+# Flange knockouts, final shape — Matt's own mockup (2026-11-10), built
+# off the clean-background render: 4 evenly-spaced wedge-shaped windows
+# (not 3 rhombi — "this is the fix my dude. use math to make sure it's
+# balanced out but otherwise match the design throughout"), each a
+# donut-slice between an inner and outer radius (not a pieslice pointed
+# at the exact center) so a plain round hub stays visibly separate in
+# the middle, same relationship to the flange as before: flange in the
+# foreground, solid dark grey; the lighter, muted tape color shows only
+# through the windows, and only out to however far the tape pack
+# currently reaches (same masked paste-with-mask technique as this
+# file's own draw_marquee_line() — the part of a window beyond the
+# tape's current radius still shows flange color, not a fixed cutout).
+# "Use math" = exact 360/4 spacing and a fixed gap angle between
+# windows, not a hand-eyeballed layout.
+TRR_KNOCKOUT_COUNT = 4
+TRR_KNOCKOUT_GAP_DEG = 18         # angular gap between adjacent windows
+TRR_KNOCKOUT_WEDGE_DEG = 360 / TRR_KNOCKOUT_COUNT - TRR_KNOCKOUT_GAP_DEG
+TRR_KNOCKOUT_INNER_R = TRR_HUB_R + 4   # leaves a visible rim gap around the hub
+TRR_KNOCKOUT_OUTER_R = TRR_FLANGE_R - 6  # leaves a thin flange rim at the very edge
 
 _reel_angle_left = 0.0
 _reel_angle_right = 0.0
@@ -800,7 +782,7 @@ def draw_reel_to_reel(canvas, draw, cx_left, cx_right, cy, frac, paused=False):
     tape_color = dim(WHITE, 0.10)   # lighter of the two, but muted — only glimpsed through the knockouts
     flange_color = dim(DIM, 0.32)   # darker grey, the dominant foreground surface
     hub_color = dim(DIM, 0.22)
-    blade_color = dim(WHITE, 0.10)
+    hub_rim_color = dim(WHITE, 0.10)
 
     global _reel_angle_left, _reel_angle_right, _reel_last_tick
     now = time.time()
@@ -817,29 +799,33 @@ def draw_reel_to_reel(canvas, draw, cx_left, cx_right, cy, frac, paused=False):
         # Flange, solid, in the foreground.
         draw.ellipse([cx - TRR_FLANGE_R, cy - TRR_FLANGE_R, cx + TRR_FLANGE_R, cy + TRR_FLANGE_R], fill=flange_color)
 
-        # 3 rhombus knockout windows. Built on a local-coordinate layer
-        # (flange color everywhere, a tape-colored disc of the current
-        # tape_r painted on top of that), then pasted onto the real
-        # canvas through a rhombus-shaped mask — so each window shows
-        # tape color exactly where that window's own radius is within
-        # tape_r, and flange color beyond it, a true partial reveal
-        # rather than a fixed on/off cutout.
+        # 4 donut-slice knockout windows. Built on a local-coordinate
+        # layer (flange color everywhere, a tape-colored disc of the
+        # current tape_r painted on top of that), then pasted onto the
+        # real canvas through a mask: 4 full pieslices out to the outer
+        # knockout radius, with the inner knockout radius punched back
+        # out of the mask afterward so each window reads as a slice
+        # between two radii, not a wedge pointed at the exact center.
         mask = Image.new("L", (size, size), 0)
         mask_draw = ImageDraw.Draw(mask)
         fill_layer = Image.new("RGB", (size, size), flange_color)
         fill_draw = ImageDraw.Draw(fill_layer)
         fill_draw.ellipse([size / 2 - tape_r, size / 2 - tape_r, size / 2 + tape_r, size / 2 + tape_r], fill=tape_color)
-        for i in range(TRR_SPOKE_COUNT):
-            angle = spin_angle + i * (360 / TRR_SPOKE_COUNT)
-            mask_draw.polygon(_rhombus_points(size / 2, size / 2, angle), fill=255)
+        for i in range(TRR_KNOCKOUT_COUNT):
+            start = spin_angle + i * (360 / TRR_KNOCKOUT_COUNT)
+            mask_draw.pieslice([size / 2 - TRR_KNOCKOUT_OUTER_R, size / 2 - TRR_KNOCKOUT_OUTER_R,
+                               size / 2 + TRR_KNOCKOUT_OUTER_R, size / 2 + TRR_KNOCKOUT_OUTER_R],
+                               start, start + TRR_KNOCKOUT_WEDGE_DEG, fill=255)
+        mask_draw.ellipse([size / 2 - TRR_KNOCKOUT_INNER_R, size / 2 - TRR_KNOCKOUT_INNER_R,
+                           size / 2 + TRR_KNOCKOUT_INNER_R, size / 2 + TRR_KNOCKOUT_INNER_R], fill=0)
         canvas.paste(fill_layer, (int(cx - size / 2), int(cy - size / 2)), mask)
 
+        # Plain round hub, always fully visible, with a thin lighter rim
+        # for a touch of dimension — matches the mockup's distinct round
+        # center, no separate rotating blade shapes inside it anymore;
+        # the 4 windows rotating is itself the spin cue now.
         draw.ellipse([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R], fill=hub_color)
-        for i in range(TRR_SPOKE_COUNT):
-            start = spin_angle + i * (360 / TRR_SPOKE_COUNT)
-            draw.pieslice([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R],
-                          start, start + TRR_BLADE_DEG, fill=blade_color)
-        draw.ellipse([cx - TRR_CENTER_R, cy - TRR_CENTER_R, cx + TRR_CENTER_R, cy + TRR_CENTER_R], fill=blade_color)
+        draw.ellipse([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R], outline=hub_rim_color, width=2)
 
 
 def draw_frame_border(draw):
