@@ -21,14 +21,15 @@ slow-moving editorial choice, not something to silently drift on its own.
 
 App name: "Live from the Archive" (confirmed by Matt, 2026-11-09).
 
-Visual identity deliberately differs from Chicago Tape Guy's cassette
-reels: this app draws a large reel-to-reel transport instead (see
-draw_reel_to_reel() below) — same area-conserving physics, bigger radius,
-slower baseline speed, a 6-spoke hub instead of cassette's 3-tooth
-sprocket. No tape-insert/eject sound cue in this first version — Chicago
-Tape Guy's clips are a cassette being inserted/ejected, which doesn't fit
-a reel-to-reel transport, and nothing reel-appropriate has been recorded
-yet; that's an open follow-up, not an oversight."""
+Visual identity: reuses Chicago Tape Guy's cassette reels verbatim
+(draw_tape_reels() below), not a bespoke design — tried a large
+reel-to-reel transport first (bigger flange, tape-pack ring, flange
+knockouts revealing tape volume, several rounds of real reference
+photos and a hand-built mockup), but Matt called it 2026-11-10: "strip
+that all out and just have it mirror the CTG tape/playback design and
+logic. simple. got too skewmorphic." No tape-insert/eject sound cue —
+Chicago Tape Guy's clips are its own asset, nothing has been recorded
+for this app; open follow-up, not an oversight."""
 import sys
 import os
 import json
@@ -718,55 +719,23 @@ def draw_progress_bar(draw, box_top, box_h, frac, remaining_label, paused=False)
               remaining_label, font=label_font, fill=DIM)
 
 
-# Reel-to-reel transport (adapted from Chicago Tape Guy's cassette reels,
-# 2026-11-09 — Matt: "adapt the background tape spools to a large reel to
-# reel design"; revised same day against a real reference photo of a
-# Philips deck — Matt: "shouldn't the background reel to reel be more
-# modeled like this? equal sized reel with the inner rings distributing"
-# — a cassette's two spools visibly change OUTER size as tape migrates
-# between them because they're sealed inside a small shell; an open
-# reel's two FLANGES are a fixed, identical size on both sides always —
-# what actually changes is how much of each flange's radius the wound
-# TAPE PACK fills, with the reel's own hub (on a real deck, a 3-blade
-# trilobal spoke casting, per the reference) staying visible in the
-# center throughout, never covered by tape.
-#
-# So, three concentric pieces per reel, outer to inner: a fixed-radius
-# flange (TRR_FLANGE_R, identical both sides, never animates size) →  a
-# tape-pack ring whose OUTER radius is the one still doing the old area-
-# conserving math (tape migrates from the left reel to the right one as
-# the show plays, same formula as before, just renamed/recentered under
-# the fixed flange rather than being the whole visible reel) → a fixed-
-# radius hub with 3 rotating blades, same angular-velocity-inversely-
-# proportional-to-current-radius physics as before (computed off the
-# tape pack's current radius, the only radius that's actually turning at
-# a different rate moment to moment — the flange and the wound tape spin
-# at that same single rate too, but a circle looks identical whether or
-# not it's rotating, so only the blades need to actually animate).
-TRR_FLANGE_R = 58
-TRR_HUB_R = 24
-TRR_SPIN_DEG_PER_SEC = 4
-TRR_SPIN_MAX_DT = 2.0
-
-# Flange knockouts, final shape — Matt's own mockup (2026-11-10), built
-# off the clean-background render: 4 evenly-spaced wedge-shaped windows
-# (not 3 rhombi — "this is the fix my dude. use math to make sure it's
-# balanced out but otherwise match the design throughout"), each a
-# donut-slice between an inner and outer radius (not a pieslice pointed
-# at the exact center) so a plain round hub stays visibly separate in
-# the middle, same relationship to the flange as before: flange in the
-# foreground, solid dark grey; the lighter, muted tape color shows only
-# through the windows, and only out to however far the tape pack
-# currently reaches (same masked paste-with-mask technique as this
-# file's own draw_marquee_line() — the part of a window beyond the
-# tape's current radius still shows flange color, not a fixed cutout).
-# "Use math" = exact 360/4 spacing and a fixed gap angle between
-# windows, not a hand-eyeballed layout.
-TRR_KNOCKOUT_COUNT = 4
-TRR_KNOCKOUT_GAP_DEG = 18         # angular gap between adjacent windows
-TRR_KNOCKOUT_WEDGE_DEG = 360 / TRR_KNOCKOUT_COUNT - TRR_KNOCKOUT_GAP_DEG
-TRR_KNOCKOUT_INNER_R = TRR_HUB_R + 4   # leaves a visible rim gap around the hub
-TRR_KNOCKOUT_OUTER_R = TRR_FLANGE_R - 6  # leaves a thin flange rim at the very edge
+# Tape reels — reused verbatim from Chicago Tape Guy's draw_tape_reels()
+# (ia_favorites.py), after three rounds of a bespoke reel-to-reel design
+# (bigger flange, tape-pack ring, flange knockouts revealing tape volume
+# in first 3-rhombus then 4-wedge shapes) — Matt, 2026-11-10: "strip
+# that all out and just have it mirror the CTG tape/playback design and
+# logic. simple. got too skewmorphic." Same constants, same physics,
+# same function body as the original; only the module-level names it
+# reads (dim/DIM/WHITE/paused/math/time) are this file's own, already
+# identical in shape to Chicago Tape Guy's.
+TAPE_HUB_R = 18
+TAPE_MAX_R = 46
+TAPE_SPINDLE_R = 10
+TAPE_TOOTH_COUNT = 3
+TAPE_TOOTH_LEN = 5
+TAPE_TOOTH_WIDTH = 3
+TAPE_SPIN_DEG_PER_SEC = 6
+TAPE_SPIN_MAX_DT = 2.0
 
 _reel_angle_left = 0.0
 _reel_angle_right = 0.0
@@ -774,58 +743,33 @@ _reel_last_tick = None
 
 
 def _reel_angular_velocity(side_frac):
-    tape_r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_FLANGE_R ** 2 - TRR_HUB_R ** 2))
-    return TRR_SPIN_DEG_PER_SEC * TRR_HUB_R / tape_r
+    r = math.sqrt(TAPE_HUB_R ** 2 + side_frac * (TAPE_MAX_R ** 2 - TAPE_HUB_R ** 2))
+    return TAPE_SPIN_DEG_PER_SEC * TAPE_HUB_R / r
 
 
-def draw_reel_to_reel(canvas, draw, cx_left, cx_right, cy, frac, paused=False):
-    tape_color = dim(WHITE, 0.10)   # lighter of the two, but muted — only glimpsed through the knockouts
-    flange_color = dim(DIM, 0.32)   # darker grey, the dominant foreground surface
-    hub_color = dim(DIM, 0.22)
-    hub_rim_color = dim(WHITE, 0.10)
+def draw_tape_reels(draw, cx_left, cx_right, cy, frac):
+    outer_color = dim(DIM, 0.20)
+    hub_color = dim(DIM, 0.30)
+    spindle_color = dim(WHITE, 0.08)
 
     global _reel_angle_left, _reel_angle_right, _reel_last_tick
     now = time.time()
     if _reel_last_tick is not None and not paused:
-        dt = max(0.0, min(now - _reel_last_tick, TRR_SPIN_MAX_DT))
+        dt = max(0.0, min(now - _reel_last_tick, TAPE_SPIN_MAX_DT))
         _reel_angle_left = (_reel_angle_left - _reel_angular_velocity(1 - frac) * dt) % 360
         _reel_angle_right = (_reel_angle_right - _reel_angular_velocity(frac) * dt) % 360
     _reel_last_tick = now
 
-    size = TRR_FLANGE_R * 2
     for cx, side_frac, spin_angle in ((cx_left, 1 - frac, _reel_angle_left), (cx_right, frac, _reel_angle_right)):
-        tape_r = math.sqrt(TRR_HUB_R ** 2 + side_frac * (TRR_FLANGE_R ** 2 - TRR_HUB_R ** 2))
-
-        # Flange, solid, in the foreground.
-        draw.ellipse([cx - TRR_FLANGE_R, cy - TRR_FLANGE_R, cx + TRR_FLANGE_R, cy + TRR_FLANGE_R], fill=flange_color)
-
-        # 4 donut-slice knockout windows. Built on a local-coordinate
-        # layer (flange color everywhere, a tape-colored disc of the
-        # current tape_r painted on top of that), then pasted onto the
-        # real canvas through a mask: 4 full pieslices out to the outer
-        # knockout radius, with the inner knockout radius punched back
-        # out of the mask afterward so each window reads as a slice
-        # between two radii, not a wedge pointed at the exact center.
-        mask = Image.new("L", (size, size), 0)
-        mask_draw = ImageDraw.Draw(mask)
-        fill_layer = Image.new("RGB", (size, size), flange_color)
-        fill_draw = ImageDraw.Draw(fill_layer)
-        fill_draw.ellipse([size / 2 - tape_r, size / 2 - tape_r, size / 2 + tape_r, size / 2 + tape_r], fill=tape_color)
-        for i in range(TRR_KNOCKOUT_COUNT):
-            start = spin_angle + i * (360 / TRR_KNOCKOUT_COUNT)
-            mask_draw.pieslice([size / 2 - TRR_KNOCKOUT_OUTER_R, size / 2 - TRR_KNOCKOUT_OUTER_R,
-                               size / 2 + TRR_KNOCKOUT_OUTER_R, size / 2 + TRR_KNOCKOUT_OUTER_R],
-                               start, start + TRR_KNOCKOUT_WEDGE_DEG, fill=255)
-        mask_draw.ellipse([size / 2 - TRR_KNOCKOUT_INNER_R, size / 2 - TRR_KNOCKOUT_INNER_R,
-                           size / 2 + TRR_KNOCKOUT_INNER_R, size / 2 + TRR_KNOCKOUT_INNER_R], fill=0)
-        canvas.paste(fill_layer, (int(cx - size / 2), int(cy - size / 2)), mask)
-
-        # Plain round hub, always fully visible, with a thin lighter rim
-        # for a touch of dimension — matches the mockup's distinct round
-        # center, no separate rotating blade shapes inside it anymore;
-        # the 4 windows rotating is itself the spin cue now.
-        draw.ellipse([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R], fill=hub_color)
-        draw.ellipse([cx - TRR_HUB_R, cy - TRR_HUB_R, cx + TRR_HUB_R, cy + TRR_HUB_R], outline=hub_rim_color, width=2)
+        r = math.sqrt(TAPE_HUB_R ** 2 + side_frac * (TAPE_MAX_R ** 2 - TAPE_HUB_R ** 2))
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=outer_color)
+        draw.ellipse([cx - TAPE_HUB_R, cy - TAPE_HUB_R, cx + TAPE_HUB_R, cy + TAPE_HUB_R], fill=hub_color)
+        draw.ellipse([cx - TAPE_SPINDLE_R, cy - TAPE_SPINDLE_R, cx + TAPE_SPINDLE_R, cy + TAPE_SPINDLE_R], fill=spindle_color)
+        for i in range(TAPE_TOOTH_COUNT):
+            a = math.radians(spin_angle + i * (360 / TAPE_TOOTH_COUNT))
+            x0, y0 = cx + TAPE_SPINDLE_R * math.cos(a), cy + TAPE_SPINDLE_R * math.sin(a)
+            x1, y1 = cx + (TAPE_SPINDLE_R + TAPE_TOOTH_LEN) * math.cos(a), cy + (TAPE_SPINDLE_R + TAPE_TOOTH_LEN) * math.sin(a)
+            draw.line([(x0, y0), (x1, y1)], fill=spindle_color, width=TAPE_TOOTH_WIDTH)
 
 
 def draw_frame_border(draw):
@@ -1277,16 +1221,11 @@ def draw_tracks_view():
             _row_bottom[key] = _y + line_height(font)
             _y += line_height(font) + gap
         reel_cy = (_row_bottom["artist"] + _row_top["title"]) / 2 + 12
-        # 82 -> 65, Matt 2026-11-09 against the Philips reference photo:
-        # "bring them closer to each other. not as close as the image but
-        # definitely within that range" — a real deck's two reels sit
-        # close enough their flanges nearly touch; 65 leaves a 14px gap
-        # (flange radius 58 each) rather than that photo's near-zero one.
-        reel_half_span = 65
+        reel_half_span = 63  # same spacing as Chicago Tape Guy's own cassette reels
         reel_cx_left = SCREEN_W / 2 - reel_half_span
         reel_cx_right = SCREEN_W / 2 + reel_half_span
         reel_frac = idx / len(current_tracks)
-        draw_reel_to_reel(canvas, draw, reel_cx_left, reel_cx_right, reel_cy, reel_frac, paused=paused)
+        draw_tape_reels(draw, reel_cx_left, reel_cx_right, reel_cy, reel_frac)
 
         y = DIVIDER_Y + 8 + y_offset
         for key, text, font, color in lines:
