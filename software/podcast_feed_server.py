@@ -24,11 +24,22 @@ import datetime
 import urllib.parse
 import http.server
 import threading
+import hmac
 from xml.sax.saxutils import escape
 
 import core
 
 FEED_PORT = int(os.environ.get("PODCAST_FEED_PORT", "8010"))
+
+# Secret path segment required on requests that arrive through the
+# Cloudflare Tunnel (public internet). LAN requests stay open, as before.
+# Missing/empty file means every tunneled request is refused (fail closed).
+FEED_TOKEN_PATH = os.environ.get("PODCAST_FEED_TOKEN_FILE", os.path.expanduser("~/.podcast_feed_token"))
+try:
+    with open(FEED_TOKEN_PATH) as _f:
+        FEED_TOKEN = _f.read().strip()
+except OSError:
+    FEED_TOKEN = ""
 CHANNEL_TITLE = "This Is a Pocket Protest"
 CHANNEL_AUTHOR = "Matt Kudlacz"
 CHANNEL_DESCRIPTION = "A college radio show, recovered and streamed off the actual hardware it was meant to live on."
@@ -147,8 +158,15 @@ def _build_feed_xml(base_url):
 
 
 class FeedHandler(http.server.BaseHTTPRequestHandler):
+    def _tunneled(self):
+        # Cloudflare adds these to every request it proxies; a LAN client
+        # hitting the Pi directly never has them.
+        return bool(self.headers.get("Cf-Ray") or self.headers.get("Cf-Connecting-Ip"))
+
     def _base_url(self):
         host = self.headers.get("Host", f"localhost:{FEED_PORT}")
+        if self._tunneled():
+            return f"https://{host}/t/{FEED_TOKEN}"
         return f"http://{host}"
 
     def _serve_file(self, path, content_type, head_only=False):
@@ -193,9 +211,18 @@ class FeedHandler(http.server.BaseHTTPRequestHandler):
 
     def _handle(self, head_only):
         parsed = urllib.parse.urlparse(self.path)
-        parts = parsed.path.strip("/").split("/")
+        path = parsed.path
+        if self._tunneled():
+            segs = path.split("/", 3)  # ["", "t", token, rest]
+            if not (FEED_TOKEN and len(segs) == 4 and segs[1] == "t"
+                    and hmac.compare_digest(segs[2].encode(), FEED_TOKEN.encode())):
+                self.send_response(404)
+                self.end_headers()
+                return
+            path = "/" + segs[3]
+        parts = path.strip("/").split("/")
 
-        if parsed.path in ("/", "/feed.xml"):
+        if path in ("/", "/feed.xml"):
             xml = _build_feed_xml(self._base_url())
             body = xml.encode("utf-8")
             self.send_response(200)
@@ -206,7 +233,7 @@ class FeedHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(body)
             return
 
-        if parsed.path == "/channel-art":
+        if path == "/channel-art":
             self._serve_file(CHANNEL_ART_PATH, "image/png", head_only)
             return
 
@@ -235,11 +262,19 @@ class FeedHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
 
+    # Clients (podcast apps especially) drop connections mid-download all
+    # the time; that's not an error worth a traceback in the journal.
     def do_GET(self):
-        self._handle(head_only=False)
+        try:
+            self._handle(head_only=False)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_HEAD(self):
-        self._handle(head_only=True)
+        try:
+            self._handle(head_only=True)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def log_message(self, format, *args):
         pass
@@ -250,6 +285,8 @@ def main():
     server = http.server.ThreadingHTTPServer(("0.0.0.0", FEED_PORT), FeedHandler)
     print(f"podcast_feed_server: serving {len(_episodes_by_id)} episodes on port {FEED_PORT}")
     print(f"podcast_feed_server: subscribe at http://rcd-mach1.local:{FEED_PORT}/feed.xml")
+    if not FEED_TOKEN:
+        print(f"podcast_feed_server: no token at {FEED_TOKEN_PATH} — tunneled (public) requests will be refused")
     server.serve_forever()
 
 
