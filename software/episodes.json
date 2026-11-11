@@ -451,7 +451,9 @@
     "feed_url": null,
     "notes": "",
     "order": 24,
-    "also_published_as": [],
+    "also_published_as": [
+      "re-published under Emergency Podcast Networx (Emergency Podcast Networx/i side wit the defendant.mp3) — same audio and tracklist, later feed; dropped from the catalog 2026-11-11"
+    ],
     "needs_review": [],
     "artwork_file": "artwork/58c1e3448040.png"
   },
@@ -1068,25 +1070,6 @@
     "artwork_file": "artwork/f3f79e28ba82.jpg"
   },
   {
-    "id": 22,
-    "title": "i side wit the defendant",
-    "era": "Emergency Podcast Networx",
-    "date": "2007-08-22T04:11:41Z",
-    "date_confidence": "inferred-from-file",
-    "duration_seconds": 2340.2,
-    "audio_file": "Emergency Podcast Networx/i side wit the defendant.mp3",
-    "video_file": null,
-    "artist_credit": "Radioredcontroldeck",
-    "composer_credit": "Matt Kudlacz",
-    "raw_description": "feel BIG STAR\nkillers SHELLAC\ncats in a bowl DINOSAUR JR.\nthe gas face 3RD BASS\nrousseau PINBACK\nlisten here GROOVE HOLMES\nrainbows MADVILLAIN\ncherry bomb THE RUNAWAYS\nwhere eagles dare THE MISFITS\nnew rose THE DAMNED\nthe hickey underworld NATION OF ULYSSES\ngreen shirt BOSS HOG\nguess things happen that way BOB DYLAN and JOHNNY CASH\nhe's got you DEAN MARTIN",
-    "feed_url": null,
-    "notes": "",
-    "order": 57,
-    "also_published_as": [],
-    "needs_review": [],
-    "artwork_file": "artwork/58c1e3448040.png"
-  },
-  {
     "id": 17,
     "title": "The tomb of the unknown podcast",
     "era": "Emergency Podcast Networx",
@@ -1100,7 +1083,7 @@
     "raw_description": "Maybe the People Would be the Times or Between Clark and Hilldale LOVE\nFull on Idle THE BREEDERS\nHand of Law RADIO BIRDMAN\nZerox ADAM AND THE ANTS\nEric Slim and the Factory Hen T.REX\nVirginia Plain ROXY MUSIC\nNeat Neat Neat THE DAMNED\nThree Girl Rhumba WIRE\nBorstal Boys FACES\nI'm Down THE BEATLES\nSkunk (Sonically Speaking) MC5\nThe Clap THE UNICORNS\nUnreal is Here CHAVEZ",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 58,
+    "order": 57,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/b4eb5c600906.jpg"
@@ -1119,7 +1102,7 @@
     "raw_description": "golden brown THE STRANGLERS\nsugar man SIXTO RODRIGUEZ\ndon't do drugs DANGER MOUSE and JEMINI\nkoka kola THE CLASH\nstoned THE ROLLING STONES\nstoned out of my mind THE CHI-LITES\nweed vs. beer (you make the choice) DILATED PEOPLES\nbeen smoking too long NICK DRAKE\nhere comes the nice THE SMALL FACES\ndefecting gray THE PRETTY THINGS\nneedle in the hay (live) ELLIOTT SMITH\npink turns to blue HÜSKER DÜ\nhuffer THE BREEDERS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 59,
+    "order": 58,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/08e0b393fdb9.jpg"
@@ -1138,7 +1121,7 @@
     "raw_description": "odorono THE WHO\nhey london (remix) UNREST\nbathysphere SMOG\ncheck my machine PAUL McCARTNEY\nwithin your reach THE REPLACEMENTS\ntime is tight THE CLASH\ndeathwish THE POLICE\nsimple x ANDREW BIRD\nthe prizefighters SEAM\nrental sting ARCHERS OF LOAF\ndust my broom ARTHUR CRUDUP\ncivilized satanist (live) STEPHEN MALKMUS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 60,
+    "order": 59,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/80bfceeaad68.jpg"
@@ -1157,7 +1140,7 @@
     "raw_description": "modern world WOLF PARADE\nfountain of youth GUIDED BY VOICES\nthe modern world THE JAM\nrockin' around (with you) TOM PETTY and the HEARTBREAKERS\nme and you, remembering fIREHOSE\ni love WHOMADEWHO\nfeel the music FOREIGN LEGION\ntake it back MADLIB\ngroovin' for mr. g RICHARD GROOVE HOLMES\nbad sects CURSIVE\newnét yét lagegnesh BAHTA GÉBRÉ-HEYWÉT\nthe ghost of you lingers SPOON\nsweethearts on parade M. WARD\nhigh school LOU BARLOW",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 61,
+    "order": 60,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/d5a45fa71136.jpg"
@@ -1176,7 +1159,7 @@
     "raw_description": "numb at the lodge THE FALL\ni had too much to dream (last night) ELECTRIC PRUNES\ndark entries BAUHAUS\ntony gets wasted in pedro MINUTEMEN\nsmoking pot in the hot city ARCHERS OF LOAF\nmarried to marijuana NOREAGA\ngot to get you into my life THE BEATLES\nwhite light/white heat DAVID BOWIE\nraw power THE STOOGES\ndandy in the underworld T.REX\ndrug test YO LA TENGO\nhandshake drugs WILCO\nchattanooga sugar babe JOHNNY CASH\nbig black smoke THE KINKS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 62,
+    "order": 61,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/31d4c85ff873.jpg"
@@ -1195,7 +1178,7 @@
     "raw_description": "bad days THE FLAMING LIPS\nbad light BUILT TO SPILL\nlove's gone bad THE UNDERDOGS\ngood cop bad cop SHADOWY MEN ON A SHADOWY PLANET\nbad mouth FUGAZI\nit's too bad THE JAM\nbad little woman THE WHEELS\nbad tattoo KARATE\ncatch a bad one DEL THA FUNKEE HOMOSAPIEN\nhurts so bad MELODIE 70\ntoo bad FACES\nbad little woman SHADOWS OF KNIGHT\nbad habits THIN LIZZY\nbadlands BRUCE SPRINGSTEEN\nbad news JOHNNY CASH",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 63,
+    "order": 62,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/ef51e7fa2221.jpg"
@@ -1214,7 +1197,7 @@
     "raw_description": null,
     "feed_url": null,
     "notes": "",
-    "order": 64,
+    "order": 63,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/716520c87755.jpg"
@@ -1233,7 +1216,7 @@
     "raw_description": null,
     "feed_url": null,
     "notes": "",
-    "order": 65,
+    "order": 64,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": null
