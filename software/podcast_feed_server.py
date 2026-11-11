@@ -25,6 +25,7 @@ import urllib.parse
 import http.server
 import threading
 import hmac
+import html
 from xml.sax.saxutils import escape
 
 import core
@@ -43,7 +44,9 @@ except OSError:
 CHANNEL_TITLE = "This Is a Pocket Protest"
 CHANNEL_AUTHOR = "Matt Kudlacz"
 CHANNEL_DESCRIPTION = "A college radio show, recovered and streamed off the actual hardware it was meant to live on."
-CHANNEL_ART_PATH = os.path.join(core.APP_DIR, "icon-512.png")
+CHANNEL_ART_PATH = os.path.join(core.APP_DIR, "show_cover.jpg")
+# Podcast apps cache cover art by URL; bump this when the image changes.
+CHANNEL_ART_VERSION = "2"
 
 _episodes_by_id = {}
 
@@ -112,7 +115,9 @@ def _build_feed_xml(base_url):
         size = os.path.getsize(audio_file)
         enclosure_url = f"{base_url}/audio/{ep['id']}"
         title = escape(ep.get("title") or "Untitled")
-        summary = ep.get("raw_description") or ""
+        # Descriptions are stored one track per line; podcast apps collapse
+        # plain newlines, so render them as line breaks.
+        summary = html.escape(ep.get("raw_description") or "", quote=False).replace("\n", "<br/>")
         item_image = ""
         if core.artwork_path(ep):
             item_image = f'<itunes:image href="{base_url}/artwork/{ep["id"]}"/>'
@@ -144,9 +149,9 @@ def _build_feed_xml(base_url):
     <description>{escape(CHANNEL_DESCRIPTION)}</description>
     <itunes:explicit>false</itunes:explicit>
     <itunes:type>serial</itunes:type>
-    <itunes:image href="{base_url}/channel-art"/>
+    <itunes:image href="{base_url}/channel-art?v={CHANNEL_ART_VERSION}"/>
     <image>
-      <url>{base_url}/channel-art</url>
+      <url>{base_url}/channel-art?v={CHANNEL_ART_VERSION}</url>
       <title>{escape(CHANNEL_TITLE)}</title>
       <link>{base_url}/feed.xml</link>
     </image>
@@ -234,7 +239,8 @@ class FeedHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if path == "/channel-art":
-            self._serve_file(CHANNEL_ART_PATH, "image/png", head_only)
+            art_type = "image/png" if CHANNEL_ART_PATH.lower().endswith(".png") else "image/jpeg"
+            self._serve_file(CHANNEL_ART_PATH, art_type, head_only)
             return
 
         if len(parts) == 2 and parts[0] == "audio":
