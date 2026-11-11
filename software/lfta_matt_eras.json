@@ -1,0 +1,39 @@
+[
+  {
+    "era": "Omaha (childhood & high school)",
+    "start": "1976-09-17",
+    "end": "1994-05-31",
+    "locations": ["omaha"]
+  },
+  {
+    "era": "Lincoln (college)",
+    "start": "1994-08-01",
+    "end": "1998-04-30",
+    "locations": ["lincoln", "omaha", "lawrence", "kansas city"]
+  },
+  {
+    "era": "Kansas City",
+    "start": "1998-05-01",
+    "end": "2002-12-31",
+    "locations": ["kansas city", "lawrence", "st. louis", "saint louis", "omaha", "lincoln"],
+    "location_exclude": ["saint louis park"]
+  },
+  {
+    "era": "Chicago",
+    "start": "2003-01-01",
+    "end": "2006-04-30",
+    "locations": ["chicago"]
+  },
+  {
+    "era": "New York City / Brooklyn",
+    "start": "2006-05-01",
+    "end": "2020-06-30",
+    "locations": ["new york", "brooklyn", "nyc"]
+  },
+  {
+    "era": "Omaha / Lincoln (present)",
+    "start": "2020-07-01",
+    "end": null,
+    "locations": ["omaha", "lincoln"]
+  }
+]
