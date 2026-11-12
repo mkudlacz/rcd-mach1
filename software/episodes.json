@@ -785,6 +785,29 @@
     "artwork_file": "artwork/8feb7fb2ea39.jpg"
   },
   {
+    "id": 66,
+    "title": "Classic Cassette Series, Vol. 4 : J.Rocc \"Syndromes Remix\" side 1",
+    "era": "Emergency Podcast Networx",
+    "date": "2005-12-21T20:33:54Z",
+    "date_confidence": "inferred-from-library",
+    "duration_seconds": 2132.0,
+    "audio_file": "Emergency Podcast Networx/syndromes-side1.mp3",
+    "video_file": null,
+    "artist_credit": "J.Rocc",
+    "composer_credit": "J.Rocc",
+    "raw_description": "J.Rocc, Syndromes Remix (Classic Cassette Series, Vol. 4), side one.\nFrom the liner notes:\n\"This isn't all the artists on the tape. That would take away from all the fun. This tape originally came out in 95/96 (i forget). I didn't like it anymore and heads kept asking for it. So i re-did it. It has some of the same songs and some new ones. Side one is full songs and side two is just tidbits. If you got the first one you already know the deal.\"",
+    "feed_url": null,
+    "notes": "",
+    "order": 42,
+    "also_published_as": [],
+    "needs_review": [
+      "date is the Date Modified from the original iTunes Library.xml (2005-12-21T20:33:54Z); the recovered file's own creation date is the day it was copied in. Feed posted 2005-12-21 2:58 PM Eastern.",
+      "side two not recovered",
+      "artwork supplied by Matt (artwork/jrocc_syndromes.jpg, 306x304); the recovered file has none embedded"
+    ],
+    "artwork_file": "artwork/96843e0cad54.jpg"
+  },
+  {
     "id": 5,
     "title": "Don from Winston",
     "era": "Emergency Podcast Networx",
@@ -798,14 +821,14 @@
     "raw_description": "(end of) travelling PALACE\nspace travel is boring MODEST MOUSE\ndriving south (alt.) JIMI HENDRIX\ntrip to your heart SLY AND THE FAMILY STONE\nlate for the train BUZZCOCKS\ntravel MARK FARINA (feat. PEOPLE UNDER THE STAIRS)\nlove travels faster HALO BENDERS\nwe've got airplanes GUIDED BY VOICES\nflight 505 THE ROLLING STONES\nwho you driving now? MUDHONEY\nidiot driver SPOON\nroadrunner THE MODERN LOVERS\ntravelling at the speed of thought ULTRAMAGNETIC MC'S\nbig road JON SPENCER BLUES EXPLOSION\nthe hard road SMOG",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 42,
+    "order": 43,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/0793e9ef64ae.jpg"
   },
   {
     "id": 11,
-    "title": "Mass-Tran[sic]",
+    "title": "mass-tran[sic]",
     "era": "Emergency Podcast Networx",
     "date": "2006-01-17T07:29:59Z",
     "date_confidence": "confirmed",
@@ -817,7 +840,7 @@
     "raw_description": "transmitting live from mars DE LA SOUL\nthe wacky world of rapid transit DEL THA FUNKEE HOMOSAPIEN\ntransmissions from venus MAN OR ASTROMAN?\ntransitional devices TREEPEOPLE\ntrans-atlantic drawl RADIOHEAD\nnocturnal transmission MEDESKI, MARTIN AND WOOD\nelegant transaction LOOSE FUR\nthe transfiguration SUFJAN STEVENS\ntranscontinental PEDRO THE LION\ntransfiguration #1 M. WARD\ntransitions BEASTIE BOYS\ntransmitter DJ ZEPH\ntransfiguration #2 M. WARD",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 43,
+    "order": 44,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/38edca7b151f.png"
@@ -836,7 +859,7 @@
     "raw_description": "happy jack jingle THE WHO\nblack jack davey THE WHITE STRIPES\njumpin' jack flash WYNDER K. FROG\nsue me jack PAVEMENT\nmy friend jack THE SMOKE\nhappy jack THE WHO\njack the ripper (live) LINK WRAY\njumpin' jack flash ALEX CHILTON\nblack jack david THE CARTER FAMILY\njack-a-roe BOB DYLAN\nhappy jack (acoustic) THE WHO\njumpin' jack flash THE ROLLING STONES",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 44,
+    "order": 45,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/114d9fb5c53e.png"
@@ -855,7 +878,7 @@
     "raw_description": "fuck THE KLEPTONES\nfuck the police DJ RHETTMATIC\nfucking in the bushes OASIS\nthe truth is fucked DIVISION OF LAURA LEE\nyou fucking english bastard S.C.U.D.\ntoo drunk to fuck DEAD KENNEDYS\nslack motherfucker SUPERCHUNK\nnowhere nothin' fuckup BUILT TO SPILL\nfuckajob SOUL POSITION\nfuck shit up JON SPENCER BLUES EXPLOSION\nwhat the fuck do you think christina aguilera is doing right now? SHAT",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 45,
+    "order": 46,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/2418cce3b2ab.png"
@@ -874,7 +897,7 @@
     "raw_description": "egyptian reggae JONATHAN RICHMAN\nfreeze frame J. GEILS BAND\nriddle of the chamberlin HELIUM\ndon't cha stop THE CARS\nin a jar DINOSAUR JR.\nbirdbrain BUFFALO TOM\ndawn can't decide THE LEMONHEADS\nthe saddest story ever told THE MAGNETIC FIELDS\nall world cowboy romance MISSION OF BURMA\nking of spain GALAXIE 500\n--- KARATE\nforced love SEBADOH\ngigantic (live) PIXIES",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 46,
+    "order": 47,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/fe543dd3bb5e.jpg"
@@ -893,7 +916,7 @@
     "raw_description": "unemployed black astronaut (live) BUSDRIVER\nhunted by a freak MOGWAI\nthe militant LAMBCHOP\nwho makes the nazis? THE FALL\nblack cowboys JERU THE DAMAJA\njesus (closet mix) THE VELVET UNDERGROUND\ntaco, buffalo, birddog and jesus GUIDED BY VOICES\nthe militant LAMBCHOP\nwho makes the nazis? THE FALL\ngo freaks go BRAINIAC\nnazi apocalypse SIMPLY SAUCER\ntiny, king of the jews BIG BLACK\nkw jesus tv roof appeal BABY BIRD\nshine on sweet jesus THE FLAMING LIPS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 47,
+    "order": 48,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/996dc7abbcb9.png"
@@ -912,7 +935,7 @@
     "raw_description": "\"Radio Nine\" Buzzcocks\n\"Decora\" Yo La Tengo\n\"Mother's Little Helper\" The Rolling Stones\n\"Subterranean Homesick Blues\" Harry Nilsson\n\"Time Won't Let Me\" The Outsiders\n\"No Action (Early Version)\" Elvis Costello\n\"Radio America\" The Libertines\n\"Old Brown Shoe\" The Beatles\n\"You Get What You Deserve\" Big Star\n\"Don't Stop Now\" Guided By Voices\n\"Decora\" Spoon\n\"Day in Day Out\" XTC\n\"Over The Flats\" T.Rex\n\"Trying To Get To You (6Pm Informal Segment)\" Elvis Presley\n\"I Wanna Be Your Boyfriend (Live)\" Ramones\n\"The Passenger\" Iggy Pop",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 48,
+    "order": 49,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/3c7eaf7e614b.jpg"
@@ -931,7 +954,7 @@
     "raw_description": "hard times in new york town BOB DYLAN\ndoes this bus stop at 82nd street? BRUCE SPRINGSTEEN\nspringtime in new york JONATHAN RICHMAN\nvanessa from queens STEPHEN MALKMUS\nnew york telephone conversation LOU REED\nbrooklyn public part 1 J-LIVE\nacross 110th street BOBBY WOMACK\neast new york stamp JERU the DAMAJA and AFU RA\nan open letter to nyc BEASTIE BOYS\nnew york city cops THE STROKES\nnew york groove KISS\nthe new york editor AMON TOBIN\nbrooklyn stars MATT POND PA\n138th street THE WALKMEN\nnew york lightning VOICES OF EAST HARLEM\nnew york city LEAD BELLY\nlibrary scene, manhattan LAWRENCE FERLINGHETTI",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 49,
+    "order": 50,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/a90a5840fe09.jpg"
@@ -950,7 +973,7 @@
     "raw_description": "Angel Carver Blues / Mellow Jazz Docent\nCream of Gold\nHome\nGrounded\nFather to a Sister of a Thought\nShady Lane\nBlack Out\nFight this Generation\nSo Stark (You're a Skyscraper)\nBaby Yeah\nLodi\nBox Elder\nThe Hexx",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 50,
+    "order": 51,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/8e3dca5535b2.jpg"
@@ -969,7 +992,7 @@
     "raw_description": "theme from dr. who\nso so sick UNREST\ndoctor, doctor THE WHO\ncrash course in brain surgery METALLICA\nauntie's operation THE CORAL\nsick of being sick THE DAMNED\nso sick UNREST\ndoctor robert THE BEATLES\ni'm sick y'all OTIS REDDING\ndear doctor THE ROLLING STONES\nsorry you're sick TED HAWKINS\ndoctor KEVIN TIHISTA'S RED TERROR\nsick and wrong BUILT TO SPILL",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 51,
+    "order": 52,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/5bdc92cff6e3.jpg"
@@ -988,7 +1011,7 @@
     "raw_description": "cough/cool MISFITS a visit to the creep doctor GUIDED BY VOICES cut it out LES SAVY FAV sickfit MADVILLIAN a sick man's grief THE REGRETS somebody get me a doctor VAN HALEN fever TOOTS AND THE MAYTALS doctor dick (w/ the soulettes) LEE \"SCRATCH\" PERRY loo",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 52,
+    "order": 53,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/e5bdf2e8138e.jpg"
@@ -1007,7 +1030,7 @@
     "raw_description": "This episode was commissioned by CM. arms for hostages / country at war (demo) X a hard rain's a-gonna fall (live) BOB DYLAN no man can find the war TIM BUCKLEY war CARLA WHITNEY nuclear war YO LA TENGO seconds U2 if reagan played disco MINUTEMEN rappin'",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 53,
+    "order": 54,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/c6f4018101f7.jpg"
@@ -1026,7 +1049,7 @@
     "raw_description": "road NICK DRAKE\nat the crossroads DOUG SAHM and the SIR DOUGLAS QUINTET\nroll another number (for the road) NEIL YOUNG\nstrange roads THE ACTION\nhighway chile JIMI HENDRIX\nhard road BLACK SABBATH\ntime travel is lonely JOHN VANDERSLICE w/ SPOON\nhave love will travel THE SONICS\nhighway 80 RAILROAD JERK\nroads girdle the globe XTC\nmiddle of the road THE PRETENDERS\nshort drive SMOG\nsix days on the road DAVE DUDLEY",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 54,
+    "order": 55,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/ea98b3ae686a.jpg"
@@ -1045,7 +1068,7 @@
     "raw_description": "blame it on the streets of san francisco DJ PAYROLL\nget off the streets ERIC and the VIKINGS\ncabbage alley THE METERS\nblind alley THE EMOTIONS\nk.b.'s alley DIGABLE PLANETS\nstreet DJ BABU\ndead end street BUC FIFTY\ntreats in the streets WAGON CHRIST\nout in the streets THE SHANGRI-LAS\nout in the street THE WHO\ndown on the street THE STOOGES\nbeep street SQUAREPUSHER\nstreethawk II DESTROYER\ndead end street THE KINKS\noff night backstreet JONI MITCHELL\nstreet knowledge POLVO\nmean street VAN HALEN",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 55,
+    "order": 56,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/124d86c38b68.jpg"
@@ -1064,7 +1087,7 @@
     "raw_description": "from the Shared Library Collection, Vol. 1 --\nbatman chase NEIL HEFTI\neleanor rigby WARREN KIME\nagua de beber ASTRUD GILBERTO\ni see the light THE MUSIC EXPLOSION\nwack wack THE YOUNG-HOLT TRIO\nsolo para ti THE RAMSEY LEWIS TRIO\nwho's been talkin' HOWLIN WOLF\nhercules AARON NEVILLE\ncairo SANTO and JOHNNY\nangelitos negros EARTHA KITT\nguinnevere CROSBY, STILLS, NASH and YOUNG\ntrip to brazil LUIZ HENRIQUE\nthere stands the glass WEBB PIERCE",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 56,
+    "order": 57,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/f3f79e28ba82.jpg"
@@ -1083,7 +1106,7 @@
     "raw_description": "Maybe the People Would be the Times or Between Clark and Hilldale LOVE\nFull on Idle THE BREEDERS\nHand of Law RADIO BIRDMAN\nZerox ADAM AND THE ANTS\nEric Slim and the Factory Hen T.REX\nVirginia Plain ROXY MUSIC\nNeat Neat Neat THE DAMNED\nThree Girl Rhumba WIRE\nBorstal Boys FACES\nI'm Down THE BEATLES\nSkunk (Sonically Speaking) MC5\nThe Clap THE UNICORNS\nUnreal is Here CHAVEZ",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 57,
+    "order": 58,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/b4eb5c600906.jpg"
@@ -1102,7 +1125,7 @@
     "raw_description": "golden brown THE STRANGLERS\nsugar man SIXTO RODRIGUEZ\ndon't do drugs DANGER MOUSE and JEMINI\nkoka kola THE CLASH\nstoned THE ROLLING STONES\nstoned out of my mind THE CHI-LITES\nweed vs. beer (you make the choice) DILATED PEOPLES\nbeen smoking too long NICK DRAKE\nhere comes the nice THE SMALL FACES\ndefecting gray THE PRETTY THINGS\nneedle in the hay (live) ELLIOTT SMITH\npink turns to blue HÜSKER DÜ\nhuffer THE BREEDERS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 58,
+    "order": 59,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/08e0b393fdb9.jpg"
@@ -1121,7 +1144,7 @@
     "raw_description": "odorono THE WHO\nhey london (remix) UNREST\nbathysphere SMOG\ncheck my machine PAUL McCARTNEY\nwithin your reach THE REPLACEMENTS\ntime is tight THE CLASH\ndeathwish THE POLICE\nsimple x ANDREW BIRD\nthe prizefighters SEAM\nrental sting ARCHERS OF LOAF\ndust my broom ARTHUR CRUDUP\ncivilized satanist (live) STEPHEN MALKMUS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 59,
+    "order": 60,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/80bfceeaad68.jpg"
@@ -1140,7 +1163,7 @@
     "raw_description": "modern world WOLF PARADE\nfountain of youth GUIDED BY VOICES\nthe modern world THE JAM\nrockin' around (with you) TOM PETTY and the HEARTBREAKERS\nme and you, remembering fIREHOSE\ni love WHOMADEWHO\nfeel the music FOREIGN LEGION\ntake it back MADLIB\ngroovin' for mr. g RICHARD GROOVE HOLMES\nbad sects CURSIVE\newnét yét lagegnesh BAHTA GÉBRÉ-HEYWÉT\nthe ghost of you lingers SPOON\nsweethearts on parade M. WARD\nhigh school LOU BARLOW",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 60,
+    "order": 61,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/d5a45fa71136.jpg"
@@ -1159,7 +1182,7 @@
     "raw_description": "numb at the lodge THE FALL\ni had too much to dream (last night) ELECTRIC PRUNES\ndark entries BAUHAUS\ntony gets wasted in pedro MINUTEMEN\nsmoking pot in the hot city ARCHERS OF LOAF\nmarried to marijuana NOREAGA\ngot to get you into my life THE BEATLES\nwhite light/white heat DAVID BOWIE\nraw power THE STOOGES\ndandy in the underworld T.REX\ndrug test YO LA TENGO\nhandshake drugs WILCO\nchattanooga sugar babe JOHNNY CASH\nbig black smoke THE KINKS",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 61,
+    "order": 62,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/31d4c85ff873.jpg"
@@ -1178,7 +1201,7 @@
     "raw_description": "bad days THE FLAMING LIPS\nbad light BUILT TO SPILL\nlove's gone bad THE UNDERDOGS\ngood cop bad cop SHADOWY MEN ON A SHADOWY PLANET\nbad mouth FUGAZI\nit's too bad THE JAM\nbad little woman THE WHEELS\nbad tattoo KARATE\ncatch a bad one DEL THA FUNKEE HOMOSAPIEN\nhurts so bad MELODIE 70\ntoo bad FACES\nbad little woman SHADOWS OF KNIGHT\nbad habits THIN LIZZY\nbadlands BRUCE SPRINGSTEEN\nbad news JOHNNY CASH",
     "feed_url": "http://homepage.mac.com/mkudlacz/podcasting/recent.xml",
     "notes": "",
-    "order": 62,
+    "order": 63,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/ef51e7fa2221.jpg"
@@ -1197,7 +1220,7 @@
     "raw_description": null,
     "feed_url": null,
     "notes": "",
-    "order": 63,
+    "order": 64,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": "artwork/716520c87755.jpg"
@@ -1216,7 +1239,7 @@
     "raw_description": null,
     "feed_url": null,
     "notes": "",
-    "order": 64,
+    "order": 65,
     "also_published_as": [],
     "needs_review": [],
     "artwork_file": null

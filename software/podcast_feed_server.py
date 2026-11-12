@@ -42,7 +42,7 @@ try:
 except OSError:
     FEED_TOKEN = ""
 CHANNEL_TITLE = "This Is a Pocket Protest"
-CHANNEL_AUTHOR = "Matt Kudlacz"
+CHANNEL_AUTHOR = "Radioredcontroldeck"
 CHANNEL_DESCRIPTION = "A college radio show, recovered and streamed off the actual hardware it was meant to live on."
 CHANNEL_ART_PATH = os.path.join(core.APP_DIR, "show_cover.jpg")
 # Podcast apps cache cover art by URL; bump this when the image changes.
