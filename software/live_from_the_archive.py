@@ -40,6 +40,7 @@ import datetime
 import urllib.request
 import subprocess
 import threading
+import traceback
 import http.server
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
 from lib import LCD_2inch
@@ -1031,11 +1032,19 @@ _scroll_needed_this_draw = False
 def tick_track_scroll():
     global track_scroll_timer, _scroll_needed_this_draw
     _scroll_needed_this_draw = False
-    if not overlay_active:
-        if level == LEVEL_TRACKS:
-            draw_tracks_view()
-        else:
-            draw_list()
+    try:
+        if not overlay_active:
+            if level == LEVEL_TRACKS:
+                draw_tracks_view()
+            else:
+                draw_list()
+    except Exception:
+        # A draw blowing up here must not leave track_scroll_timer stuck
+        # non-None forever — _scroll_needed_this_draw is already False
+        # above, so falling through still lets the self-terminate branch
+        # below reset the timer and let ensure_track_scroll_running()
+        # recreate it next time something actually needs to scroll.
+        log_event("tick_track_scroll_error", error=traceback.format_exc())
     if not _scroll_needed_this_draw:
         track_scroll_timer = None
         return
@@ -1074,8 +1083,15 @@ def tick_progress():
     if level != LEVEL_TRACKS or current_proc is None:
         progress_timer = None
         return
-    if not overlay_active:
-        draw_tracks_view()
+    try:
+        if not overlay_active:
+            draw_tracks_view()
+    except Exception:
+        # Must still re-arm below even on a draw failure, else progress_timer
+        # stays pointed at a dead Timer forever and ensure_progress_timer_running()
+        # never recreates it (same bug class found live in pocket_protest.py,
+        # Matt 2026-11-13 — the Now Playing bar froze solid while audio kept playing).
+        log_event("tick_progress_error", error=traceback.format_exc())
     progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
     progress_timer.daemon = True
     progress_timer.start()
@@ -1170,8 +1186,11 @@ def tick_context():
     global context_ticker_timer
     if shutting_down:
         return
-    if level == LEVEL_TRACKS and not overlay_active:
-        draw_tracks_view()
+    try:
+        if level == LEVEL_TRACKS and not overlay_active:
+            draw_tracks_view()
+    except Exception:
+        log_event("tick_context_error", error=traceback.format_exc())
     context_ticker_timer = threading.Timer(CONTEXT_TICK_INTERVAL, tick_context)
     context_ticker_timer.daemon = True
     context_ticker_timer.start()

@@ -36,6 +36,7 @@ import json
 import time
 import datetime
 import threading
+import traceback
 import http.server
 import urllib.request
 sys.path.append('/home/rcd_admin/LCD_Module_RPI_code/RaspberryPi/python')
@@ -140,8 +141,18 @@ def tick_progress():
     # playback while the physical screen was asleep (Matt, 2026-10-04 —
     # confirmed station_browser.py and ia_favorites.py stayed synced,
     # this app didn't, even with an episode actively playing).
-    draw_now_playing()
-    session.persist_current_position()  # throttled internally (RESUME_PERSIST_INTERVAL) — cheap to call every tick
+    try:
+        draw_now_playing()
+        session.persist_current_position()  # throttled internally (RESUME_PERSIST_INTERVAL) — cheap to call every tick
+    except Exception:
+        # Must still re-arm below even if the draw/persist blew up (e.g. a
+        # transient SPI "Bad file descriptor", or a session.active_list()
+        # type mismatch) — otherwise progress_timer is left pointing at a
+        # dead, already-fired Timer forever, and ensure_progress_timer_running()
+        # (called on pause/resume) sees it as non-None and never recreates
+        # it. That's exactly how the Now Playing bar froze solid on
+        # 2026-11-12 while mpv kept playing underneath it (Matt, 2026-11-13).
+        log_event("tick_progress_error", error=traceback.format_exc())
     progress_timer = threading.Timer(PROGRESS_TICK_INTERVAL, tick_progress)
     progress_timer.daemon = True
     progress_timer.start()
@@ -174,10 +185,13 @@ def tick_scroll():
     # No backlight_asleep check, same reasoning as tick_progress() above —
     # drawing (and therefore mirror.png) shouldn't stop just because the
     # real LCD push is being skipped by mirror.wrap()'s should_push gate.
-    if session.screen == core.SCREEN_PLAYING:
-        draw_now_playing()  # re-arms itself above if still needed
-    else:
-        draw_list()  # a scrolling highlighted list row needs the same ticking
+    try:
+        if session.screen == core.SCREEN_PLAYING:
+            draw_now_playing()  # re-arms itself above if still needed
+        else:
+            draw_list()  # a scrolling highlighted list row needs the same ticking
+    except Exception:
+        log_event("tick_scroll_error", error=traceback.format_exc())
 
 
 def ensure_scroll_tick_running():
