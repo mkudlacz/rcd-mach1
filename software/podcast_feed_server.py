@@ -85,27 +85,29 @@ def _hhmmss(seconds):
 
 
 def _season_episode_numbers():
-    """era -> season number (1-based, ERA_ORDER's sequence filtered to
-    eras actually present — same filter core.Session.era_names() already
-    uses, so season order matches the on-device Browse-by-era order) and
-    ep_id -> episode-within-season number, ranked by each episode's own
-    `order` field (contiguous and monotonic per era already, confirmed
-    against episodes.json: 1-37 / 38-59 / 60-61 — not re-derived from
-    date, which isn't cleanly separated between eras)."""
+    """ep_id -> season number and ep_id -> episode-within-season number.
+
+    Season comes from each catalog record's own `season` field (Matt's call:
+    Season 2 starts at "Player-piano", whose first track is "in a stage
+    whisper"; everything dated before it is Season 1, regardless of which
+    feed/era it was posted under). Records without one fall back to the old
+    era-position rule. Episodes are numbered within a season by date, with
+    `order` as the tiebreak."""
     present = {e["era"] for e in _episodes_by_id.values()}
     season_of_era = {era: i + 1 for i, era in enumerate(e for e in core.ERA_ORDER if e in present)}
+    season_of = {i: ep.get("season") or season_of_era[ep["era"]] for i, ep in _episodes_by_id.items()}
     episode_num = {}
-    by_era = {}
+    by_season = {}
     for ep in _episodes_by_id.values():
-        by_era.setdefault(ep["era"], []).append(ep)
-    for era, eps in by_era.items():
-        for rank, ep in enumerate(sorted(eps, key=lambda e: e.get("order") or 0), start=1):
+        by_season.setdefault(season_of[ep["id"]], []).append(ep)
+    for eps in by_season.values():
+        for rank, ep in enumerate(sorted(eps, key=lambda e: (e.get("date") or "", e.get("order") or 0)), start=1):
             episode_num[ep["id"]] = rank
-    return season_of_era, episode_num
+    return season_of, episode_num
 
 
 def _build_feed_xml(base_url):
-    season_of_era, episode_num = _season_episode_numbers()
+    season_of, episode_num = _season_episode_numbers()
     items = []
     for ep in sorted(_episodes_by_id.values(), key=lambda e: e.get("date") or "", reverse=True):
         audio_file = core.audio_path(ep)
@@ -130,7 +132,7 @@ def _build_feed_xml(base_url):
       <itunes:summary><![CDATA[{summary}]]></itunes:summary>
       <itunes:author>{escape(ep.get('artist_credit') or CHANNEL_AUTHOR)}</itunes:author>
       <itunes:duration>{_hhmmss(ep.get('duration_seconds'))}</itunes:duration>
-      <itunes:season>{season_of_era[ep['era']]}</itunes:season>
+      <itunes:season>{season_of[ep['id']]}</itunes:season>
       <itunes:episode>{episode_num[ep['id']]}</itunes:episode>
       <itunes:episodeType>full</itunes:episodeType>
       <itunes:explicit>false</itunes:explicit>
