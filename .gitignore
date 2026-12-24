@@ -1,2 +1,3 @@
 .DS_Store
 software/mirror.png
+__pycache__/
