@@ -6,7 +6,7 @@ deployed vs. dev-only, and what looks like leftover prototype code. This is a
 the platform-level design questions still open, see the root `README.md`
 (`## Platform — App Selector & Future Apps` and after).
 
-Last captured: 2026-10-05, against commit `4f565f7`. Regenerate by re-reading the
+Last captured: 2026-10-05, partly updated 2026-12-24. Regenerate by re-reading the
 directory rather than trusting this doc once it's been a while — nothing here is
 enforced, and it will drift the same way the root README did before this existed.
 
@@ -17,11 +17,12 @@ enforced, and it will drift the same way the root README did before this existed
 | Left of the Dial | station tuner | `station_browser.py` | Live, deployed |
 | Chicago Tape Guy | IA concert archive | `ia_favorites.py` | Live, deployed (renamed 2026-10-05 — "No Tape Left Behind" is the Internet Archive collection/upload effort's name, not the app's; Matt prefers naming it after Aadam Jacobs, the collection's archivist) |
 | Pocket Protest | podcast archive player | `pocket_protest.py` + `core.py` + `render.py` | Live, deployed, tested on real hardware |
+| Live from the Archive | Live Music Archive browser | `live_from_the_archive.py` (index built by `live_from_the_archive_index.py`) | Live, deployed |
+| Wi-Fi setup | under the System Selector gear | `wifi_setup.py` | Live, deployed |
 | System Selector | on-device app switcher | `system_selector.py` | Live, deployed 2026-10-05 — not a content app, see below |
 
-The first three are launched through `launcher_server.py` (its `APPS` dict names
-all four by key: `station_browser`, `ia_favorites`, `pocket_protest`,
-`system_selector`), which is what `mach1-launcher-server.service` runs at boot.
+All are launched through `launcher_server.py` (its `APPS` dict names
+them by key), which is what `mach1-launcher-server.service` runs at boot.
 Each exposes the same shape of local HTTP control API (port 8001: `/state`,
 `/next`, `/prev`, `/select`, `/back`, `/volume_up`, `/volume_down`, `/mute`), so
 `mirror_viewer.html` and the launcher can drive any of them without app-specific
@@ -33,9 +34,8 @@ code — `system_selector.py` included, though its `/volume_*`/`/mute` are no-op
 2026-10-05, see root `README.md` → "Open Questions — Platform Layer"): long-press
 Back in any of the other three hands off here instead of just exiting to a dead
 screen, via the same `/start/<app>` call the mirror page's own buttons use. A
-static iPod-style list, no audio/network/content logic of its own. Doesn't yet
-list WiFi Settings (`wifi_setup.py` isn't built — see "On-Device WiFi Setup" in
-the root README).
+static iPod-style list, no audio/network/content logic of its own. Wi-Fi setup is
+under its gear icon.
 
 Pocket Protest was originally built by pattern-matching `ia_favorites.py`'s
 conventions without an LCD/encoders on hand (its own docstring says as much, and
@@ -107,7 +107,7 @@ from git history if ever needed.
 | `chicago-history.json` | Left of the Dial (venue lookups) | dict, 863 entries |
 | `venue-overrides.json` | Left of the Dial (venue lookups) | dict, 23 entries |
 | `ia_favorite_shows.json` | Chicago Tape Guy (curated show IDs) | 417 entries |
-| `episodes.json` | Pocket Protest (`core.py`) | 61 entries |
+| `episodes.json` | Pocket Protest (`core.py`) | 65 entries |
 | `chapters.json` | Pocket Protest (`core.py`) | 26 entries |
 | `pocket_protest_favorites.json` | Pocket Protest | 1 entry so far |
 

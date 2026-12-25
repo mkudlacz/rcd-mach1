@@ -1,8 +1,19 @@
 # RCD Hardware — Mach 1
 
-A standalone audio device — not a single-app companion to [Left of the Dial](https://tuner.redcontroldeck.com), but a small platform that can launch multiple long-play, low-interaction audio apps, of which Left of the Dial is the first. The device pulls its content over WiFi and runs fully on its own — a phone or browser is optional utility access, never required for normal use.
+A standalone Wi-Fi audio device running several long-play, low-interaction audio apps. It runs on its own; a phone or browser is optional.
 
-Moved into its own project on 2026-07-15 — previously developed inside the Left of the Dial repo's `hardware/` folder. All design history, options considered, and open questions below are preserved from that work.
+## As built (December 2026)
+
+See [BUILD.md](BUILD.md) for the hardware, apps, controls and wiring as they are now.
+
+- Raspberry Pi Zero 2W, WM8960 Audio HAT with its two small speakers, 2" LCD, PiSugar S (mostly plugged in)
+- Three encoders: Browse, Volume, and a click-only Back
+- Home-built wooden enclosure
+- Four content apps plus System Selector and Wi-Fi setup
+- Not used: Bluetooth, headphone jack
+- Undecided: a second, smaller 1.69" build
+
+**Everything below is design history and ideas.** Where it disagrees with BUILD.md, BUILD.md is right. In particular the walnut enclosure, two-encoder controls, spectrum display, PulseAudio/WebSocket stack and `leftofthedial.local` were not built that way.
 
 ---
 

@@ -5,7 +5,7 @@ Inventory taken from the Pi on 2026-12-24. These steps have not been tested on a
 ## Base system
 - Raspberry Pi OS (Debian 13 "trixie"), Python 3.13.5
 - Python: Pillow 11.1.0, gpiozero 2.0.1, lgpio 0.2.2.0, rpi-lgpio 0.6, spidev 3.6, numpy 2.2.4
-- Programs: mpv, ffmpeg/ffplay, nmcli (NetworkManager), cloudflared
+- Programs: mpg123, amixer (alsa-utils), mpv, ffmpeg/ffplay, nmcli (NetworkManager), cloudflared
 - Audio HAT driver: https://github.com/waveshare/WM8960-Audio-HAT
 
 ## /boot/firmware/config.txt
